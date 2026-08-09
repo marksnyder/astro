@@ -13,6 +13,7 @@ from src.markdowns import (
     list_agent_tasks,
     mark_agent_task_run,
 )
+from src.schedule_tz import now_in_schedule_tz
 
 CHECK_INTERVAL = 30
 CHANNEL_COOLDOWN = 60
@@ -127,7 +128,8 @@ class AgentTaskRunner:
                 time.sleep(1)
 
     def _tick(self) -> None:
-        now = datetime.now(timezone.utc)
+        now_utc = datetime.now(timezone.utc)
+        now_sched = now_in_schedule_tz()
         tasks = [t for t in list_agent_tasks() if t.enabled]
         for t in tasks:
             if self._stopping:
@@ -141,7 +143,7 @@ class AgentTaskRunner:
                     run_dt = datetime.fromisoformat(t.run_at.replace("Z", "+00:00"))
                 except (ValueError, TypeError):
                     continue
-                if now < run_dt:
+                if now_utc < run_dt:
                     continue
                 if t.last_run_at:
                     try:
@@ -164,17 +166,17 @@ class AgentTaskRunner:
             if t.schedule_mode == "cron" and t.cron_expr and t.cron_expr.strip():
                 if not croniter.is_valid(t.cron_expr.strip()):
                     continue
-                cr = croniter(t.cron_expr.strip(), now)
+                cr = croniter(t.cron_expr.strip(), now_sched)
                 prev_fire = cr.get_prev(datetime)
                 if prev_fire.tzinfo is None:
-                    prev_fire = prev_fire.replace(tzinfo=timezone.utc)
-                since_fire = (now - prev_fire).total_seconds()
+                    prev_fire = prev_fire.replace(tzinfo=now_sched.tzinfo)
+                since_fire = (now_sched - prev_fire).total_seconds()
                 if since_fire > CHECK_INTERVAL + 5:
                     continue
                 if t.last_run_at:
                     try:
                         last_run = datetime.fromisoformat(t.last_run_at.replace("Z", "+00:00"))
-                        if (now - last_run).total_seconds() < 50:
+                        if (now_utc - last_run).total_seconds() < 50:
                             continue
                     except (ValueError, TypeError):
                         pass

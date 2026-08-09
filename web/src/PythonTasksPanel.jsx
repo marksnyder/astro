@@ -1,39 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
+import { CRON_PRESETS, describeCron, scheduleSummary as buildScheduleSummary } from './cronDescribe'
+import { formatInTimeZone, isoToWallTimeInTz, wallTimeInTzToIso } from './scheduleTimezone'
 
-function fmtTs(iso) {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString()
-  } catch {
-    return '—'
-  }
-}
-
-function localInputToIso(localStr) {
-  if (!localStr) return null
-  const d = new Date(localStr)
-  if (Number.isNaN(d.getTime())) return null
-  return d.toISOString()
-}
-
-function isoToLocalInput(iso) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-function scheduleSummary(t) {
-  if (t.schedule_mode === 'manual') return 'Manual'
-  if (t.schedule_mode === 'cron') return t.cron_expr ? `Cron · ${t.cron_expr}` : 'Cron'
-  if (t.schedule_mode === 'once') {
-    if (!t.run_at) return 'One-time'
-    return `One-time · ${fmtTs(t.run_at)}`
-  }
-  return t.schedule_mode
+function scheduleSummary(t, timeZone) {
+  return buildScheduleSummary(t, (iso) => formatInTimeZone(iso, timeZone))
 }
 
 function statusLabel(status) {
@@ -43,16 +13,6 @@ function statusLabel(status) {
   if (status === 'timeout') return 'Timeout'
   return status
 }
-
-const CRON_PRESETS = [
-  { label: 'Every 15 minutes', expr: '*/15 * * * *' },
-  { label: 'Every hour at :00 UTC', expr: '0 * * * *' },
-  { label: 'Every day at 9:00 UTC', expr: '0 9 * * *' },
-  { label: 'Every day at midnight UTC', expr: '0 0 * * *' },
-  { label: 'Weekdays at 9:00 UTC (Mon–Fri)', expr: '0 9 * * 1-5' },
-  { label: 'Every Monday at 9:00 UTC', expr: '0 9 * * 1' },
-  { label: '1st of month at midnight UTC', expr: '0 0 1 * *' },
-]
 
 const emptyForm = () => ({
   title: '',
@@ -96,12 +56,27 @@ export default function PythonTasksPanel({ universeId, mobileReadOnly = false, o
   const [scriptPickerLoading, setScriptPickerLoading] = useState(false)
   const [loadError, setLoadError] = useState(null)
   const [runOutput, setRunOutput] = useState(null)
+  const [scheduleTimezone, setScheduleTimezone] = useState('UTC')
+
+  const fmtTs = useCallback((iso) => formatInTimeZone(iso, scheduleTimezone), [scheduleTimezone])
+  const cronHuman = describeCron(form.cron_expr)
+
+  useEffect(() => {
+    fetch('/api/settings/schedule_timezone')
+      .then((r) => r.json())
+      .then((cfg) => { if (cfg.value) setScheduleTimezone(cfg.value) })
+      .catch(() => {})
+  }, [])
 
   const loadTasks = useCallback((silent = false) => {
     if (!silent) {
       setLoading(true)
       setLoadError(null)
     }
+    fetch('/api/settings/schedule_timezone')
+      .then((r) => r.json())
+      .then((cfg) => { if (cfg.value) setScheduleTimezone(cfg.value) })
+      .catch(() => {})
     fetch('/api/python-tasks')
       .then(async (r) => {
         const text = await r.text()
@@ -184,7 +159,7 @@ export default function PythonTasksPanel({ universeId, mobileReadOnly = false, o
       selected_script_title: t.script_title || '',
       schedule_mode: t.schedule_mode || 'manual',
       cron_expr: t.cron_expr || '',
-      run_at_local: isoToLocalInput(t.run_at),
+      run_at_local: isoToWallTimeInTz(t.run_at, scheduleTimezone),
       enabled: t.enabled !== false,
       timeout_seconds: String(t.timeout_seconds ?? 120),
     })
@@ -234,7 +209,7 @@ export default function PythonTasksPanel({ universeId, mobileReadOnly = false, o
       cron_expr: form.schedule_mode === 'cron' ? (form.cron_expr || '').trim() : '',
       run_at:
         form.schedule_mode === 'once'
-          ? localInputToIso(form.run_at_local) || ''
+          ? wallTimeInTzToIso(form.run_at_local, scheduleTimezone) || ''
           : null,
       enabled: form.enabled,
       timeout_seconds: Number(form.timeout_seconds) || 120,
@@ -384,6 +359,7 @@ export default function PythonTasksPanel({ universeId, mobileReadOnly = false, o
                   />
                 </div>
                 <p className="agent-tasks-mobile-md">{t.script_title || `#${t.script_id}`}</p>
+                <p className="agent-tasks-mobile-md">{scheduleSummary(t, scheduleTimezone)}</p>
                 <button
                   type="button"
                   className="agent-tasks-mobile-run"
@@ -437,7 +413,9 @@ export default function PythonTasksPanel({ universeId, mobileReadOnly = false, o
                       t.script_title || `#${t.script_id}`
                     )}
                   </td>
-                  <td className="agent-tasks-col-sched">{scheduleSummary(t)}</td>
+                  <td className="agent-tasks-col-sched" title={t.schedule_mode === 'cron' ? (t.cron_expr || '') : undefined}>
+                    {scheduleSummary(t, scheduleTimezone)}
+                  </td>
                   <td>{fmtTs(t.last_run_at)}</td>
                   <td className={`python-task-status python-task-status--${t.last_run_status || 'none'}`}>
                     {statusLabel(t.last_run_status)}
@@ -570,6 +548,14 @@ export default function PythonTasksPanel({ universeId, mobileReadOnly = false, o
                       spellCheck={false}
                     />
                   </label>
+                  {cronHuman ? (
+                    <p className="agent-task-cron-human">{cronHuman}</p>
+                  ) : (form.cron_expr || '').trim() ? (
+                    <p className="agent-task-cron-hint">Could not describe this expression. Use five fields: minute hour day month weekday.</p>
+                  ) : null}
+                  <p className="agent-task-cron-hint">
+                    Five fields: minute, hour, day of month, month, weekday. Times use the schedule timezone ({scheduleTimezone}), set in Settings → Task messages.
+                  </p>
                   <div className="agent-task-cron-presets">
                     <span className="agent-task-cron-presets-title">Presets</span>
                     <div className="agent-task-cron-presets-grid">
@@ -579,6 +565,7 @@ export default function PythonTasksPanel({ universeId, mobileReadOnly = false, o
                           type="button"
                           className="agent-task-cron-preset-btn"
                           onClick={() => setForm((f) => ({ ...f, cron_expr: p.expr }))}
+                          title={p.expr}
                         >
                           {p.label}
                         </button>
@@ -589,7 +576,7 @@ export default function PythonTasksPanel({ universeId, mobileReadOnly = false, o
               )}
               {form.schedule_mode === 'once' && (
                 <label className="agent-task-label">
-                  Run at (local time)
+                  {`Run at (${scheduleTimezone})`}
                   <input
                     className="prompt-form-input"
                     type="datetime-local"

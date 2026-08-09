@@ -878,6 +878,8 @@ function SettingsDialog({ onClose, onRestored }) {
   const [slackStatus, setSlackStatus] = useState(null)
   const [agentTaskSettingsLoading, setAgentTaskSettingsLoading] = useState(true)
   const [agentTaskSaving, setAgentTaskSaving] = useState(false)
+  const [scheduleTimezone, setScheduleTimezone] = useState('UTC')
+  const [scheduleTimezoneOptions, setScheduleTimezoneOptions] = useState(['UTC'])
 
   useEffect(() => {
     let cancelled = false
@@ -888,8 +890,9 @@ function SettingsDialog({ onClose, onRestored }) {
       fetch('/api/settings/slack_bot_token').then((r) => r.json()),
       fetch('/api/settings/slack_default_channel_id').then((r) => r.json()),
       fetch('/api/slack/status').then((r) => r.json()),
+      fetch('/api/settings/schedule_timezone').then((r) => r.json()),
     ])
-      .then(([t, b, tok, sc, ss]) => {
+      .then(([t, b, tok, sc, ss, tz]) => {
         if (cancelled) return
         const def = (t && t.default_value) || DEFAULT_AGENT_TASK_MESSAGE_TEMPLATE
         setDefaultAgentTaskTemplate(def)
@@ -900,6 +903,10 @@ function SettingsDialog({ onClose, onRestored }) {
         setSlackBotTokenConfigured(Boolean(tok && tok.configured))
         setSlackDefaultChannelId((sc && sc.value) || '')
         setSlackStatus(ss || null)
+        const tzValue = (tz && tz.value) || (tz && tz.default_value) || 'UTC'
+        setScheduleTimezone(tzValue)
+        const opts = Array.isArray(tz?.options) && tz.options.length ? tz.options : ['UTC']
+        setScheduleTimezoneOptions(opts.includes(tzValue) ? opts : [tzValue, ...opts])
       })
       .catch(() => {})
       .finally(() => {
@@ -1244,6 +1251,11 @@ function SettingsDialog({ onClose, onRestored }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ value: slackDefaultChannelId }),
         }),
+        fetch('/api/settings/schedule_timezone', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value: scheduleTimezone }),
+        }),
       ]
       const tokenTrimmed = slackBotToken.trim()
       if (tokenTrimmed) {
@@ -1256,7 +1268,12 @@ function SettingsDialog({ onClose, onRestored }) {
         )
       }
       const results = await Promise.all(saves)
-      if (results.some((r) => !r.ok)) throw new Error('Failed to save')
+      for (const r of results) {
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}))
+          throw new Error(err.detail || 'Failed to save')
+        }
+      }
       if (tokenTrimmed) {
         setSlackBotToken('')
         setSlackBotTokenConfigured(true)
@@ -1264,9 +1281,9 @@ function SettingsDialog({ onClose, onRestored }) {
       }
       const ss = await fetch('/api/slack/status').then((r) => r.json()).catch(() => null)
       if (ss) setSlackStatus(ss)
-      setStatus({ type: 'success', text: 'Agent task settings saved.' })
+      setStatus({ type: 'success', text: 'Task settings saved.' })
     } catch (e) {
-      setStatus({ type: 'error', text: e.message || 'Failed to save agent task settings' })
+      setStatus({ type: 'error', text: e.message || 'Failed to save task settings' })
     } finally {
       setAgentTaskSaving(false)
     }
@@ -1288,7 +1305,7 @@ function SettingsDialog({ onClose, onRestored }) {
               Slack
             </button>
             <button type="button" className={`settings-tab ${tab === 'tasks' ? 'active' : ''}`} onClick={() => setTab('tasks')}>
-              Task messages
+              Tasks
             </button>
           </div>
         </div>
@@ -1453,6 +1470,30 @@ function SettingsDialog({ onClose, onRestored }) {
 
           {tab === 'tasks' && (
             <div className="br-section settings-tab-panel">
+              <h3>Schedule timezone</h3>
+              <p>
+                Cron expressions and one-time run times for Agent tasks and Python tasks are evaluated in this timezone.
+              </p>
+              {agentTaskSettingsLoading ? (
+                <p className="br-subtitle">Loading…</p>
+              ) : (
+                <label className="agent-task-settings-label" style={{ display: 'block', marginBottom: 20 }}>
+                  Timezone
+                  <select
+                    className="prompt-form-input"
+                    style={{ width: '100%', marginTop: 6 }}
+                    value={scheduleTimezone}
+                    onChange={(e) => setScheduleTimezone(e.target.value)}
+                  >
+                    {scheduleTimezoneOptions.map((z) => (
+                      <option key={z} value={z}>{z}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <div className="br-divider" />
+
               <h3>Agent task messages</h3>
               <p>
                 Template for instructions posted to Slack.
@@ -1507,7 +1548,7 @@ function SettingsDialog({ onClose, onRestored }) {
                 onClick={saveAgentTaskSettings}
                 disabled={agentTaskSaving || agentTaskSettingsLoading}
               >
-                {agentTaskSaving ? 'Saving…' : 'Save agent task settings'}
+                {agentTaskSaving ? 'Saving…' : 'Save task settings'}
               </button>
             )}
             <button className="br-close-btn" type="button" onClick={handleClose}>Close</button>

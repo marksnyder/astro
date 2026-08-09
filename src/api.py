@@ -1396,6 +1396,16 @@ def api_get_setting(key: str):
         from src.agent_task_runner import DEFAULT_AGENT_TASK_TEMPLATE
 
         out["default_value"] = DEFAULT_AGENT_TASK_TEMPLATE
+    if key == "schedule_timezone":
+        from src.schedule_tz import (
+            COMMON_SCHEDULE_TIMEZONES,
+            DEFAULT_SCHEDULE_TIMEZONE,
+            get_schedule_timezone_name,
+        )
+
+        out["default_value"] = DEFAULT_SCHEDULE_TIMEZONE
+        out["value"] = get_schedule_timezone_name()
+        out["options"] = COMMON_SCHEDULE_TIMEZONES
     if key == "slack_bot_token":
         stored = out["value"]
         out["configured"] = bool(stored.strip())
@@ -1412,6 +1422,14 @@ def api_set_setting(key: str, req: SettingRequest):
                 status_code=400,
                 detail="Slack bot token should start with xoxb- or xoxp-",
             )
+    if key == "schedule_timezone":
+        from src.schedule_tz import validate_timezone_name
+
+        try:
+            set_setting(key, validate_timezone_name(req.value))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        return {"ok": True}
     set_setting(key, req.value)
     return {"ok": True}
 

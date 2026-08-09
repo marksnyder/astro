@@ -52,7 +52,7 @@ def _row_to_python_task(row) -> PythonTask:
 def _compute_next_run_preview(t: PythonTask) -> str | None:
     if not t.enabled:
         return None
-    now = datetime.now(timezone.utc)
+    now_utc = datetime.now(timezone.utc)
     if t.schedule_mode == "manual":
         return None
     if t.schedule_mode == "once":
@@ -60,7 +60,7 @@ def _compute_next_run_preview(t: PythonTask) -> str | None:
             return None
         try:
             dt = datetime.fromisoformat(t.run_at.replace("Z", "+00:00"))
-            if dt > now:
+            if dt > now_utc:
                 return t.run_at
         except (ValueError, TypeError):
             return None
@@ -69,12 +69,15 @@ def _compute_next_run_preview(t: PythonTask) -> str | None:
         try:
             from croniter import croniter
 
+            from src.schedule_tz import now_in_schedule_tz
+
             if not croniter.is_valid(t.cron_expr.strip()):
                 return None
-            c = croniter(t.cron_expr.strip(), now)
+            now_sched = now_in_schedule_tz()
+            c = croniter(t.cron_expr.strip(), now_sched)
             nxt = c.get_next(datetime)
             if nxt.tzinfo is None:
-                nxt = nxt.replace(tzinfo=timezone.utc)
+                nxt = nxt.replace(tzinfo=now_sched.tzinfo)
             return nxt.isoformat()
         except Exception:
             return None
