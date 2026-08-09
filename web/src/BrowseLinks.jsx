@@ -23,7 +23,7 @@ export default function LinksCanvasTab({
   categories,
   offeredLink = null,
   onOfferHandled,
-  onPinChange,
+  onSyncChange,
 }) {
   const [links, setLinks] = useState([])
   const [showSave, setShowSave] = useState(false)
@@ -124,19 +124,19 @@ export default function LinksCanvasTab({
     }
   }, [editingLink, saveCategoryId, saveTitle, saveUrl, universeId])
 
-  const togglePin = useCallback(async (link) => {
-    const newPinned = !link.pinned
+  const toggleSync = useCallback(async (link) => {
+    const newSynced = !link.synced
     try {
-      const response = await fetch(`/api/links/${link.id}/pin?pinned=${newPinned}`, { method: 'PUT' })
+      const response = await fetch(`/api/links/${link.id}/sync?synced=${newSynced}`, { method: 'PUT' })
       if (!response.ok) throw new Error()
       setLinks((current) => current.map((item) => (
-        item.id === link.id ? { ...item, pinned: newPinned } : item
+        item.id === link.id ? { ...item, synced: newSynced } : item
       )))
-      onPinChange?.()
+      onSyncChange?.()
     } catch {
-      window.alert('Could not update pin.')
+      window.alert('Could not update sync.')
     }
-  }, [onPinChange])
+  }, [onSyncChange])
 
   const removeLink = useCallback(async (link) => {
     if (!window.confirm(`Remove "${link.title || link.url}"?`)) return
@@ -144,11 +144,11 @@ export default function LinksCanvasTab({
       const response = await fetch(`/api/links/${link.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error()
       setLinks((current) => current.filter((item) => item.id !== link.id))
-      onPinChange?.()
+      onSyncChange?.()
     } catch {
       window.alert('Could not remove this link.')
     }
-  }, [onPinChange])
+  }, [onSyncChange])
 
   const moveToUniverse = useCallback(async (link, targetUniverseId, categoryId) => {
     const response = await fetch(`/api/links/${link.id}/move-universe`, {
@@ -165,9 +165,9 @@ export default function LinksCanvasTab({
       return false
     }
     setLinks((current) => current.filter((item) => item.id !== link.id))
-    onPinChange?.()
+    onSyncChange?.()
     return true
-  }, [onPinChange])
+  }, [onSyncChange])
 
   const persistOrder = useCallback(async (nextLinks) => {
     if (universeId == null) return
@@ -235,7 +235,7 @@ export default function LinksCanvasTab({
     },
     onReorderDrop: handleReorderDrop,
     onReorderEnd: () => { setDraggingId(null); setDropTarget(null) },
-    onPin: togglePin,
+    onSync: toggleSync,
     onEdit: openEditModal,
     onMove: moveToUniverse,
     onDelete: removeLink,
@@ -248,7 +248,7 @@ export default function LinksCanvasTab({
     moveToUniverse,
     openEditModal,
     removeLink,
-    togglePin,
+    toggleSync,
     universeId,
     universes,
   ])

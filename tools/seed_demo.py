@@ -947,7 +947,7 @@ Instead of passive reading:
 
     for title, url, cat_id in work_links:
         conn.execute(
-            "INSERT INTO links (title, url, category_id, universe_id, pinned, created_at, updated_at) VALUES (?,?,?,?,0,?,?)",
+            "INSERT INTO links (title, url, category_id, universe_id, synced, created_at, updated_at) VALUES (?,?,?,?,0,?,?)",
             (title, url, cat_id, WORK, ts(2), ts(2)),
         )
 
@@ -972,7 +972,7 @@ Instead of passive reading:
 
     for title, url, cat_id in home_links:
         conn.execute(
-            "INSERT INTO links (title, url, category_id, universe_id, pinned, created_at, updated_at) VALUES (?,?,?,?,0,?,?)",
+            "INSERT INTO links (title, url, category_id, universe_id, synced, created_at, updated_at) VALUES (?,?,?,?,0,?,?)",
             (title, url, cat_id, HOME, ts(3), ts(3)),
         )
 

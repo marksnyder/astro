@@ -13,7 +13,7 @@ function formatSize(bytes) {
 
 const ACCEPTED = '.pdf,.docx,.doc,.pptx,.xlsx,.xls,.txt,.md,.csv'
 
-function ArchivePanel({ categories, onPinChange, universeId, universes, onLoaded }) {
+function ArchivePanel({ categories, universeId, universes, onLoaded }) {
   const [docs, setDocs] = useState([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
@@ -60,18 +60,11 @@ function ArchivePanel({ categories, onPinChange, universeId, universes, onLoaded
         throw new Error(err.detail || 'Delete failed')
       }
       fetchDocs()
-      onPinChange?.()
     } catch (err) {
       setUploadError(err.message)
     }
-  }, [fetchDocs, onPinChange])
+  }, [fetchDocs])
 
-  const togglePin = useCallback(async (doc) => {
-    const newPinned = !doc.pinned
-    await fetch(`/api/documents/pin?path=${encodeURIComponent(doc.path)}&pinned=${newPinned}`, { method: 'PUT' })
-    fetchDocs()
-    onPinChange?.()
-  }, [fetchDocs, onPinChange])
 
   const handleUpload = async (e) => {
     const files = Array.from(e.target.files || [])
@@ -126,8 +119,7 @@ function ArchivePanel({ categories, onPinChange, universeId, universes, onLoaded
       return
     }
     fetchDocs()
-    onPinChange?.()
-  }, [fetchDocs, onPinChange])
+  }, [fetchDocs])
 
   const getCategoryId = useCallback((item) => item.category_id ?? null, [])
   const getItemId = useCallback((item) => item.path, [])
@@ -152,15 +144,6 @@ function ArchivePanel({ categories, onPinChange, universeId, universes, onLoaded
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
               </svg>
             </ActionIconButton>
-            <ActionIconButton
-              className={doc.pinned ? 'pinned' : ''}
-              title={doc.pinned ? 'Unpin' : 'Pin to header'}
-              onClick={() => togglePin(doc)}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill={doc.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
-                <path d="M12 17v5" /><path d="M9 2h6l-1 7h4l-5 7H7l2-7H5l1-7z" />
-              </svg>
-            </ActionIconButton>
             <ActionIconButton title="Download" onClick={() => download(doc.path)}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
@@ -181,7 +164,7 @@ function ArchivePanel({ categories, onPinChange, universeId, universes, onLoaded
         )}
       />
     )
-  }, [download, moveDocToUniverse, openDoc, remove, togglePin, universeId, universes])
+  }, [download, moveDocToUniverse, openDoc, remove, universeId, universes])
 
   return (
     <>

@@ -750,6 +750,7 @@
   background: rgba(244, 135, 113, 0.12);
 }
 
+.city-item-action.synced,
 .city-item-action.pinned {
   color: var(--accent, #3794ff);
 }

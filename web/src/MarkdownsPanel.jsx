@@ -569,7 +569,7 @@ export function MarkdownEditorView({ markdown, categories, onClose, onSaved, pre
   )
 }
 
-function MarkdownsPanel({ categories, onPinChange, universeId, universes, onEditMarkdown, refreshKey, onLoaded }) {
+function MarkdownsPanel({ categories, universeId, universes, onEditMarkdown, refreshKey, onLoaded }) {
   const [markdowns, setMarkdowns] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -600,15 +600,8 @@ function MarkdownsPanel({ categories, onPinChange, universeId, universes, onEdit
     if (!confirm('Are you sure you want to delete this markdown?')) return
     await fetch(`/api/markdowns/${markdownId}`, { method: 'DELETE' })
     fetchMarkdowns()
-    onPinChange?.()
-  }, [fetchMarkdowns, onPinChange])
+  }, [fetchMarkdowns])
 
-  const togglePin = useCallback(async (markdown) => {
-    const newPinned = !markdown.pinned
-    await fetch(`/api/markdowns/${markdown.id}/pin?pinned=${newPinned}`, { method: 'PUT' })
-    fetchMarkdowns()
-    onPinChange?.()
-  }, [fetchMarkdowns, onPinChange])
 
   const moveToUniverse = useCallback(async (markdown, targetUniverseId, categoryId) => {
     const res = await fetch(`/api/markdowns/${markdown.id}/move-universe`, {
@@ -623,8 +616,7 @@ function MarkdownsPanel({ categories, onPinChange, universeId, universes, onEdit
       return
     }
     fetchMarkdowns()
-    onPinChange?.()
-  }, [fetchMarkdowns, onPinChange])
+  }, [fetchMarkdowns])
 
   const getCategoryId = useCallback((item) => item.category_id ?? null, [])
   const getItemId = useCallback((item) => item.id, [])
@@ -670,15 +662,6 @@ function MarkdownsPanel({ categories, onPinChange, universeId, universes, onEdit
         onOpen={() => onEditMarkdown?.(markdown)}
         actions={(
           <>
-            <ActionIconButton
-              className={markdown.pinned ? 'pinned' : ''}
-              title={markdown.pinned ? 'Unpin' : 'Pin to header'}
-              onClick={() => togglePin(markdown)}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill={markdown.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
-                <path d="M12 17v5" /><path d="M9 2h6l-1 7h4l-5 7H7l2-7H5l1-7z" />
-              </svg>
-            </ActionIconButton>
             <MoveToUniverseButton
               universes={universes}
               currentUniverseId={universeId}
@@ -694,7 +677,7 @@ function MarkdownsPanel({ categories, onPinChange, universeId, universes, onEdit
         )}
       />
     )
-  }, [moveToUniverse, onEditMarkdown, remove, togglePin, universeId, universes])
+  }, [moveToUniverse, onEditMarkdown, remove, universeId, universes])
 
   return (
     <ContentCanvasShell

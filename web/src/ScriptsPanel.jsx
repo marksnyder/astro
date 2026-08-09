@@ -18,7 +18,6 @@ function ScriptsPanel({
   categories,
   universeId,
   universes,
-  onPinChange,
   onEditScript,
   refreshKey,
   onLoaded,
@@ -52,14 +51,8 @@ function ScriptsPanel({
     if (!window.confirm('Delete this script? Scheduled Python tasks using it will also be removed.')) return
     await fetch(`/api/scripts/${scriptId}`, { method: 'DELETE' })
     fetchScripts()
-    onPinChange?.()
-  }, [fetchScripts, onPinChange])
+  }, [fetchScripts])
 
-  const togglePin = useCallback(async (script) => {
-    await fetch(`/api/scripts/${script.id}/pin?pinned=${!script.pinned}`, { method: 'PUT' })
-    fetchScripts()
-    onPinChange?.()
-  }, [fetchScripts, onPinChange])
 
   const moveToUniverse = useCallback(async (script, targetUniverseId, categoryId) => {
     const res = await fetch(`/api/scripts/${script.id}/move-universe`, {
@@ -73,8 +66,7 @@ function ScriptsPanel({
       return
     }
     fetchScripts()
-    onPinChange?.()
-  }, [fetchScripts, onPinChange])
+  }, [fetchScripts])
 
   const getCategoryId = useCallback((item) => item.category_id ?? null, [])
   const getItemId = useCallback((item) => item.id, [])
@@ -93,11 +85,6 @@ function ScriptsPanel({
         onOpen={() => onEditScript?.(script)}
         actions={(
           <>
-            <ActionIconButton className={script.pinned ? 'pinned' : ''} title={script.pinned ? 'Unpin' : 'Pin'} onClick={() => togglePin(script)}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill={script.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
-                <path d="M12 17v5" /><path d="M9 2h6l-1 7h4l-5 7H7l2-7H5l1-7z" />
-              </svg>
-            </ActionIconButton>
             <MoveToUniverseButton
               universes={universes}
               currentUniverseId={universeId}
@@ -113,7 +100,7 @@ function ScriptsPanel({
         )}
       />
     )
-  }, [moveToUniverse, onEditScript, remove, togglePin, universeId, universes])
+  }, [moveToUniverse, onEditScript, remove, universeId, universes])
 
   return (
     <ContentCanvasShell

@@ -51,7 +51,7 @@ class Link:
     title: str
     url: str
     category_id: int | None
-    pinned: bool
+    synced: bool
     created_at: str
     updated_at: str
     universe_id: int = 1
@@ -873,16 +873,18 @@ def get_document_paths_for_category(category_id: int) -> set[str]:
 
 
 def _row_to_bookmark(row: sqlite3.Row) -> Link:
+    keys = row.keys()
+    synced = bool(row["synced"]) if "synced" in keys else bool(row["pinned"]) if "pinned" in keys else False
     return Link(
         id=row["id"],
         title=row["title"],
         url=row["url"],
         category_id=row["category_id"],
-        pinned=bool(row["pinned"]),
+        synced=synced,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         universe_id=row["universe_id"],
-        sort_order=int(row["sort_order"]) if "sort_order" in row.keys() else 0,
+        sort_order=int(row["sort_order"]) if "sort_order" in keys else 0,
     )
 
 
@@ -961,9 +963,9 @@ def delete_link(link_id: int) -> bool:
     return cur.rowcount > 0
 
 
-def set_link_pinned(link_id: int, pinned: bool) -> bool:
+def set_link_synced(link_id: int, synced: bool) -> bool:
     conn = _get_conn()
-    cur = conn.execute("UPDATE links SET pinned = ? WHERE id = ?", (int(pinned), link_id))
+    cur = conn.execute("UPDATE links SET synced = ? WHERE id = ?", (int(synced), link_id))
     conn.commit()
     conn.close()
     return cur.rowcount > 0
@@ -996,16 +998,16 @@ def reorder_links(universe_id: int, link_ids: list[int]) -> list[Link]:
     return list_links(universe_id=universe_id)
 
 
-def list_pinned_links(universe_id: int | None = None) -> list[Link]:
+def list_synced_links(universe_id: int | None = None) -> list[Link]:
     conn = _get_conn()
     if universe_id is not None:
         rows = conn.execute(
-            "SELECT * FROM links WHERE pinned = 1 AND universe_id = ? ORDER BY sort_order ASC, id ASC",
+            "SELECT * FROM links WHERE synced = 1 AND universe_id = ? ORDER BY sort_order ASC, id ASC",
             (universe_id,),
         ).fetchall()
     else:
         rows = conn.execute(
-            "SELECT * FROM links WHERE pinned = 1 ORDER BY universe_id, sort_order ASC, id ASC"
+            "SELECT * FROM links WHERE synced = 1 ORDER BY universe_id, sort_order ASC, id ASC"
         ).fetchall()
     conn.close()
     return [_row_to_bookmark(r) for r in rows]

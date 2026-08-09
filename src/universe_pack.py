@@ -28,15 +28,10 @@ from src.markdowns import (
     get_all_document_meta,
     list_all_table_rows,
     list_markdown_images,
-    set_category_pinned,
     set_category_sort_order,
-    set_diagram_pinned,
     set_document_category,
-    set_document_pinned,
     set_document_universe,
-    set_link_pinned,
-    set_markdown_pinned,
-    set_table_pinned,
+    set_link_synced,
     update_markdown,
 )
 from src.store import add_documents
@@ -82,7 +77,7 @@ def _collect_category_rows(conn: sqlite3.Connection, universe_id: int, needed_id
         return []
     placeholders = ",".join("?" * len(needed_ids))
     rows = conn.execute(
-        f"SELECT id, name, parent_id, emoji, sort_order, COALESCE(pinned, 0) AS pinned "
+        f"SELECT id, name, parent_id, emoji, sort_order "
         f"FROM categories WHERE universe_id = ? AND id IN ({placeholders})",
         [universe_id, *needed_ids],
     ).fetchall()
@@ -251,7 +246,6 @@ def build_universe_export_zip(
                 {
                     "path": rel,
                     "category_id": m.get("category_id"),
-                    "pinned": m.get("pinned", False),
                 }
             )
 
@@ -363,8 +357,6 @@ def import_universe_bundle(zip_path: Path, new_universe_name: str) -> int:
                 )
                 cat_old_to_new[oid] = nc.id
                 set_category_sort_order(nc.id, int(c.get("sort_order") or 0))
-                if c.get("pinned"):
-                    set_category_pinned(nc.id, True)
                 progress = True
             return progress
 
@@ -385,8 +377,6 @@ def import_universe_bundle(zip_path: Path, new_universe_name: str) -> int:
             cat = map_cat(m.get("category_id"))
             md = create_markdown(m["title"], m.get("body") or "", cat, universe_id=new_uid)
             md_old_to_new[oid] = md.id  # type: ignore[union-attr]
-            if m.get("pinned"):
-                set_markdown_pinned(md.id, True)
             schedule_reindex("markdown", md.id)
 
         filename_map: dict[str, str] = {}
@@ -423,18 +413,16 @@ def import_universe_bundle(zip_path: Path, new_universe_name: str) -> int:
                 map_cat(lk.get("category_id")),
                 universe_id=new_uid,
             )
-            if lk.get("pinned"):
-                set_link_pinned(lnk.id, True)
+            if lk.get("synced") or lk.get("pinned"):
+                set_link_synced(lnk.id, True)
 
         for d in manifest.get("diagrams") or []:
-            dg = create_diagram(
+            create_diagram(
                 d.get("title") or "Diagram",
                 d.get("data") or "{}",
                 map_cat(d.get("category_id")),
                 universe_id=new_uid,
             )
-            if d.get("pinned"):
-                set_diagram_pinned(dg.id, True)
 
         table_old_to_new: dict[int, int] = {}
         for t in manifest.get("tables") or []:
@@ -446,8 +434,6 @@ def import_universe_bundle(zip_path: Path, new_universe_name: str) -> int:
                 universe_id=new_uid,
             )
             table_old_to_new[oid] = tb.id
-            if t.get("pinned"):
-                set_table_pinned(tb.id, True)
 
         for tr in manifest.get("table_rows") or []:
             told = int(tr["table_old_id"])
@@ -476,8 +462,6 @@ def import_universe_bundle(zip_path: Path, new_universe_name: str) -> int:
             if ext not in SUPPORTED_EXTENSIONS:
                 set_document_universe(rel, new_uid)
                 set_document_category(rel, map_cat(d.get("category_id")), new_uid)
-                if d.get("pinned"):
-                    set_document_pinned(rel, True, new_uid)
                 continue
             docs = load_document(str(safe))
             if docs:
@@ -487,8 +471,6 @@ def import_universe_bundle(zip_path: Path, new_universe_name: str) -> int:
                 add_documents(chunks, universe_id=new_uid)
             set_document_universe(rel, new_uid)
             set_document_category(rel, map_cat(d.get("category_id")), new_uid)
-            if d.get("pinned"):
-                set_document_pinned(rel, True, new_uid)
             from src.document_search import index_document_text
 
             index_document_text(rel)

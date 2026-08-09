@@ -1687,7 +1687,6 @@ function App() {
   const [universes, setUniverses] = useState([])
   const [currentUniverseId, setCurrentUniverseId] = useState(null)
   const [categories, setCategories] = useState([])
-  const [pinnedItems, setPinnedItems] = useState({ markdowns: [], documents: [], links: [] })
   const [quickView, setQuickView] = useState(null)
   const [markdownRefreshKey, setMarkdownRefreshKey] = useState(0)
   const [diagramRefreshKey, setDiagramRefreshKey] = useState(0)
@@ -1744,15 +1743,6 @@ function App() {
     fetch(`/api/categories${params}`)
       .then(res => res.json())
       .then(data => setCategories(data))
-      .catch(() => {})
-  }, [currentUniverseId])
-
-
-  const fetchPinned = useCallback(() => {
-    const params = currentUniverseId ? `?universe_id=${currentUniverseId}` : ''
-    fetch(`/api/pinned${params}`)
-      .then(res => res.json())
-      .then(data => setPinnedItems(data))
       .catch(() => {})
   }, [currentUniverseId])
 
@@ -1923,7 +1913,7 @@ function App() {
   const clearLinkDeepLinkParams = useCallback(() => {
     const params = new URLSearchParams(window.location.search)
     let changed = false
-    for (const key of ['view', 'offer', 'url', 'title', 'save']) {
+    for (const key of ['view', 'offer', 'url', 'title', 'save', 'open', 'id', 'path']) {
       if (params.has(key)) {
         params.delete(key)
         changed = true
@@ -1937,6 +1927,42 @@ function App() {
       `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
     )
   }, [])
+
+  const openDeepLinkItem = useCallback(async (payload) => {
+    if (!payload || typeof payload !== 'object') return
+    const kind = String(payload.open || payload.type || '').toLowerCase()
+    const id = payload.id != null && payload.id !== '' ? Number(payload.id) : null
+    const path = payload.path ? String(payload.path) : ''
+
+    if (kind === 'markdown' && id != null && !Number.isNaN(id)) {
+      try {
+        const res = await fetch(`/api/markdowns/${id}`)
+        if (res.ok) openMarkdownTab(await res.json())
+      } catch { /* ignore */ }
+      return
+    }
+    if (kind === 'script' && id != null && !Number.isNaN(id)) {
+      try {
+        const res = await fetch(`/api/scripts/${id}`)
+        if (res.ok) openScriptTab(await res.json())
+      } catch { /* ignore */ }
+      return
+    }
+    if (kind === 'diagram' && id != null && !Number.isNaN(id)) {
+      openDiagramTab({ id })
+      return
+    }
+    if (kind === 'table' && id != null && !Number.isNaN(id)) {
+      openTableTab({ id })
+      return
+    }
+    if (kind === 'document' && path) {
+      const ext = path.includes('.') ? path.split('.').pop().toLowerCase() : ''
+      const viewable = ['pdf', 'xlsx', 'xls']
+      const endpoint = viewable.includes(ext) ? 'view' : 'download'
+      window.open(`/api/documents/${endpoint}?path=${encodeURIComponent(path)}`, '_blank', 'noopener,noreferrer')
+    }
+  }, [openDiagramTab, openMarkdownTab, openScriptTab, openTableTab])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -1958,6 +1984,22 @@ function App() {
     openLinksCanvasTab()
     clearLinkDeepLinkParams()
   }, [clearLinkDeepLinkParams, openLinksCanvasTab])
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const open = params.get('open')
+    if (!open) return
+    const payload = {
+      open,
+      id: params.get('id'),
+      path: params.get('path'),
+    }
+    clearLinkDeepLinkParams()
+    const timer = window.setTimeout(() => {
+      void openDeepLinkItem(payload)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [clearLinkDeepLinkParams, openDeepLinkItem])
 
   useEffect(() => {
     const onMessage = (event) => {
@@ -2102,8 +2144,7 @@ function App() {
   useEffect(() => {
     if (currentUniverseId === null) return
     fetchCategories()
-    fetchPinned()
-  }, [currentUniverseId, fetchCategories, fetchPinned])
+  }, [currentUniverseId, fetchCategories])
 
   const [showSettings, setShowSettings] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
@@ -2286,63 +2327,6 @@ function App() {
             </a>
           </div>
         </div>
-        {(pinnedItems.markdowns.length > 0 || pinnedItems.documents.length > 0 || pinnedItems.links?.length > 0 || pinnedItems.diagrams?.length > 0 || pinnedItems.tables?.length > 0 || pinnedItems.scripts?.length > 0) && (
-          <div className="header-ribbon header-ribbon-pinned">
-            <div className="pinned-ribbon" aria-label="Pinned items">
-              {pinnedItems.markdowns.map((n) => (
-                <button key={`n-${n.id}`} type="button" className="pinned-tab pinned-markdown" onClick={() => openMarkdownTab(n)} title={n.title || 'Untitled'}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                  </svg>
-                  <span className="pinned-tab-label">{n.title || 'Untitled'}</span>
-                </button>
-              ))}
-              {pinnedItems.documents.map((d) => (
-                <button key={`d-${d.path}`} type="button" className="pinned-tab pinned-doc" onClick={() => setQuickView({ ...d, type: 'doc' })} title={d.name}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
-                    <polyline points="13 2 13 9 20 9" />
-                  </svg>
-                  <span className="pinned-tab-label">{d.name}</span>
-                </button>
-              ))}
-              {(pinnedItems.links || []).map((l) => (
-                <button key={`l-${l.id}`} type="button" className="pinned-tab pinned-link" onClick={() => window.open(l.url, '_blank', 'noopener,noreferrer')} title={l.url}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                  </svg>
-                  <span className="pinned-tab-label">{l.title || l.url}</span>
-                </button>
-              ))}
-              {(pinnedItems.diagrams || []).map((d) => (
-                <button key={`dg-${d.id}`} type="button" className="pinned-tab pinned-diagram" onClick={() => openDiagramTab(d)} title={d.title || 'Untitled Diagram'}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" />
-                  </svg>
-                  <span className="pinned-tab-label">{d.title || 'Untitled'}</span>
-                </button>
-              ))}
-              {(pinnedItems.tables || []).map((t) => (
-                <button key={`tb-${t.id}`} type="button" className="pinned-tab pinned-diagram" onClick={() => openTableTab(t)} title={t.title || 'Untitled Table'}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/>
-                  </svg>
-                  <span className="pinned-tab-label">{t.title || 'Untitled'}</span>
-                </button>
-              ))}
-              {(pinnedItems.scripts || []).map((s) => (
-                <button key={`sc-${s.id}`} type="button" className="pinned-tab pinned-diagram" onClick={() => openScriptTab(s)} title={s.title || 'Untitled Script'}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
-                  </svg>
-                  <span className="pinned-tab-label">{s.title || 'Untitled'}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </header>
 
       <div className="app-body">
@@ -2516,7 +2500,6 @@ function App() {
               {tab.type === 'browser-markdowns' && (
                 <MarkdownsPanel
                   categories={categories}
-                  onPinChange={fetchPinned}
                   universeId={currentUniverseId}
                   universes={universes}
                   onEditMarkdown={(m) => openMarkdownTab(m._new ? { ...m, _key: 'new' } : m)}
@@ -2526,7 +2509,6 @@ function App() {
               {tab.type === 'browser-archive' && (
                 <ArchivePanel
                   categories={categories}
-                  onPinChange={fetchPinned}
                   universeId={currentUniverseId}
                   universes={universes}
                 />
@@ -2536,7 +2518,6 @@ function App() {
                   categories={categories}
                   universeId={currentUniverseId}
                   universes={universes}
-                  onPinChange={fetchPinned}
                   onEditDiagram={(d) => openDiagramTab(d._new ? { ...d, _key: 'new' } : d)}
                   refreshKey={diagramRefreshKey}
                 />
@@ -2546,7 +2527,6 @@ function App() {
                   categories={categories}
                   universeId={currentUniverseId}
                   universes={universes}
-                  onPinChange={fetchPinned}
                   onEditTable={(t) => openTableTab(t._new ? { ...t, _key: 'new' } : t)}
                   refreshKey={tableRefreshKey}
                 />
@@ -2556,7 +2536,6 @@ function App() {
                   categories={categories}
                   universeId={currentUniverseId}
                   universes={universes}
-                  onPinChange={fetchPinned}
                   onEditScript={(s) => openScriptTab(s._new ? { ...s, _key: s._key || 'new' } : s)}
                   refreshKey={scriptRefreshKey}
                 />
@@ -2595,7 +2574,6 @@ function App() {
                 onClose={() => closeTab(tab.id)}
                 onSaved={(created, closed) => {
                   setMarkdownRefreshKey(k => k + 1)
-                  fetchPinned()
                   if (created && !closed) {
                     setTabs(prev => prev.map(t => t.id === tab.id
                       ? { ...t, data: created, title: created.title || 'Untitled' }
@@ -2622,7 +2600,6 @@ function App() {
               onClose={() => closeTab(activeTab.id)}
               onSaved={(saved, closed) => {
                 setDiagramRefreshKey(k => k + 1)
-                fetchPinned()
                 if (saved && !closed) {
                   setTabs(prev => prev.map(t => t.id === activeTab.id
                     ? { ...t, data: saved, title: saved.title || 'Untitled Diagram' }
@@ -2639,7 +2616,6 @@ function App() {
               categories={categories}
               onSaved={() => {
                 setTableRefreshKey(k => k + 1)
-                fetchPinned()
               }}
             />
           ) : activeTab?.type === 'script' && activeTab.data ? (
@@ -2649,7 +2625,6 @@ function App() {
               categories={categories}
               onSaved={(created) => {
                 setScriptRefreshKey(k => k + 1)
-                fetchPinned()
                 if (created) {
                   setTabs(prev => prev.map(t => t.id === activeTab.id
                     ? {
@@ -2680,7 +2655,6 @@ function App() {
                 offeredLink={pendingLinkOffer}
                 onOfferHandled={() => setPendingLinkOffer(null)}
                 onCategoriesChange={fetchCategories}
-                onPinChange={fetchPinned}
               />
             </div>
           ))}
@@ -2712,7 +2686,6 @@ function App() {
           onRestored={() => {
             fetchUniverses()
             fetchCategories()
-            fetchPinned()
             fetch('/api/stats').then(r => r.json()).then(d => setStats(d)).catch(() => {})
           }}
         />

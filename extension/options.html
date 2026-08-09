@@ -31,7 +31,9 @@
       letter-spacing: 0.5px;
       margin-bottom: 6px;
     }
-    input {
+    .field { margin-bottom: 18px; }
+    input[type="text"],
+    input[type="password"] {
       width: 100%;
       padding: 10px 12px;
       background: var(--bg-secondary);
@@ -41,7 +43,39 @@
       font-size: 14px;
       outline: none;
     }
-    input:focus { border-color: var(--accent); }
+    input[type="text"]:focus,
+    input[type="password"]:focus { border-color: var(--accent); }
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .check-row input {
+      margin-top: 2px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      flex: none;
+    }
+    .check-row .check-copy {
+      font-size: 13px;
+      color: var(--text);
+      line-height: 1.4;
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 500;
+    }
+    .check-row .check-hint {
+      display: block;
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
     .saved {
       margin-top: 10px;
       font-size: 12px;
@@ -50,13 +84,42 @@
       transition: opacity 0.2s;
     }
     .saved.show { opacity: 1; }
+    .status {
+      margin-top: 8px;
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--text-secondary);
+      min-height: 16px;
+    }
+    .status.error { color: #f56565; }
   </style>
 </head>
 <body>
   <h1>Astro Browse</h1>
-  <p>Set the URL of your Astro server. Clicking the extension icon opens the Links canvas in the main app on this host.</p>
-  <label for="server">Astro Server URL</label>
-  <input type="text" id="server" placeholder="http://localhost:8000">
+  <p>Set the URL of your Astro server. The extension icon opens Links in the app, and synced links can be mirrored as one top-level folder per universe on your bookmarks bar.</p>
+
+  <div class="field">
+    <label for="server">Astro Server URL</label>
+    <input type="text" id="server" placeholder="http://localhost:8000">
+  </div>
+
+  <div class="field">
+    <label for="apiKey">API key (optional)</label>
+    <input type="password" id="apiKey" placeholder="Required only if Astro auth is enabled" autocomplete="off">
+  </div>
+
+  <div class="field">
+    <label>Pinned items</label>
+    <div class="check-row">
+      <input type="checkbox" id="syncBookmarks">
+      <label class="check-copy" for="syncBookmarks">
+        Mirror synced links to the bookmarks bar
+        <span class="check-hint">Creates one top-level folder per universe on your real bookmarks bar for links marked Sync. Requires permission to manage bookmarks; press Ctrl/Cmd+Shift+B if the bar is hidden.</span>
+      </label>
+    </div>
+    <div class="status" id="syncStatus"></div>
+  </div>
+
   <div class="saved" id="saved">Saved</div>
   <script src="options.js"></script>
 </body>

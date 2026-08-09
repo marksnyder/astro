@@ -285,7 +285,7 @@ export function DiagramEditorView({ diagram, categories, onClose, onSaved }) {
 
 /* ── Sidebar panel (list of diagrams) ─────────────────── */
 
-function DiagramsPanel({ categories, onPinChange, universeId, universes, onEditDiagram, refreshKey, onLoaded }) {
+function DiagramsPanel({ categories, universeId, universes, onEditDiagram, refreshKey, onLoaded }) {
   const [diagrams, setDiagrams] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -311,14 +311,8 @@ function DiagramsPanel({ categories, onPinChange, universeId, universes, onEditD
     if (!confirm('Delete this diagram?')) return
     await fetch(`/api/diagrams/${id}`, { method: 'DELETE' })
     fetchDiagrams()
-    onPinChange?.()
-  }, [fetchDiagrams, onPinChange])
+  }, [fetchDiagrams])
 
-  const togglePin = useCallback(async (d) => {
-    await fetch(`/api/diagrams/${d.id}/pin?pinned=${!d.pinned}`, { method: 'PUT' })
-    fetchDiagrams()
-    onPinChange?.()
-  }, [fetchDiagrams, onPinChange])
 
   const moveToUniverse = useCallback(async (d, targetUniverseId, categoryId) => {
     const res = await fetch(`/api/diagrams/${d.id}/move-universe`, {
@@ -333,8 +327,7 @@ function DiagramsPanel({ categories, onPinChange, universeId, universes, onEditD
       return
     }
     fetchDiagrams()
-    onPinChange?.()
-  }, [fetchDiagrams, onPinChange])
+  }, [fetchDiagrams])
 
   const getCategoryId = useCallback((item) => item.category_id ?? null, [])
   const getItemId = useCallback((item) => item.id, [])
@@ -353,11 +346,6 @@ function DiagramsPanel({ categories, onPinChange, universeId, universes, onEditD
         onOpen={() => onEditDiagram?.(d)}
         actions={(
           <>
-            <ActionIconButton className={d.pinned ? 'pinned' : ''} title={d.pinned ? 'Unpin' : 'Pin'} onClick={() => togglePin(d)}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill={d.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
-                <path d="M12 17v5" /><path d="M9 2h6l-1 7h4l-5 7H7l2-7H5l1-7z" />
-              </svg>
-            </ActionIconButton>
             <MoveToUniverseButton
               universes={universes}
               currentUniverseId={universeId}
@@ -373,7 +361,7 @@ function DiagramsPanel({ categories, onPinChange, universeId, universes, onEditD
         )}
       />
     )
-  }, [moveToUniverse, onEditDiagram, remove, togglePin, universeId, universes])
+  }, [moveToUniverse, onEditDiagram, remove, universeId, universes])
 
   return (
     <ContentCanvasShell

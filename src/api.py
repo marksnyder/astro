@@ -48,11 +48,9 @@ from src.scripts import (
     create_script,
     delete_script,
     get_script,
-    list_pinned_scripts,
     list_scripts,
     move_script_to_universe,
     script_to_dict,
-    set_script_pinned,
     update_script,
 )
 from src.ingest import SUPPORTED_EXTENSIONS, chunk_documents, load_document
@@ -79,7 +77,6 @@ from src.markdowns import (
     get_all_document_meta,
     get_document_paths_for_category,
     get_document_pinned,
-    set_category_pinned,
     set_category_browse_position,
     list_category_browse_positions,
     get_uncategorized_browse_position,
@@ -95,9 +92,7 @@ from src.markdowns import (
     list_categories,
     list_markdown_images,
     list_markdowns,
-    list_pinned_documents,
-    list_pinned_links,
-    list_pinned_markdowns,
+    list_synced_links,
     category_in_universe,
     list_universes,
     link_to_dict,
@@ -114,10 +109,8 @@ from src.markdowns import (
     update_category,
     rename_universe,
     set_document_category,
-    set_document_pinned,
     set_document_universe,
-    set_link_pinned,
-    set_markdown_pinned,
+    set_link_synced,
     get_setting,
     set_setting,
     universe_to_dict,
@@ -137,12 +130,8 @@ from src.markdowns import (
     get_table_row,
     list_diagram_summaries,
     list_diagrams,
-    list_pinned_diagram_summaries,
-    list_pinned_tables,
     list_table_rows,
     list_tables,
-    set_diagram_pinned,
-    set_table_pinned,
     table_row_to_dict,
     table_to_dict,
     update_diagram,
@@ -320,7 +309,7 @@ class LinkResponse(BaseModel):
     title: str
     url: str
     category_id: Optional[int]
-    pinned: bool
+    synced: bool
     created_at: str
     updated_at: str
     universe_id: int = 1
@@ -573,13 +562,6 @@ def api_delete_category(cat_id: int):
     return {"ok": True}
 
 
-@app.put("/api/categories/{cat_id}/pin")
-def api_pin_category(cat_id: int, pinned: bool = True):
-    if not set_category_pinned(cat_id, pinned):
-        raise HTTPException(status_code=404, detail="Category not found")
-    return {"ok": True}
-
-
 # ── Markdowns ─────────────────────────────────────────────────────────────
 
 
@@ -639,51 +621,14 @@ def api_delete_markdown(markdown_id: int):
     return {"ok": True}
 
 
-# ── Pinned items ──────────────────────────────────────────────────────────
+# ── Synced links ──────────────────────────────────────────────────────────
 
 
-@app.put("/api/markdowns/{markdown_id}/pin")
-def api_toggle_markdown_pin(markdown_id: int, pinned: bool = True):
-    if not set_markdown_pinned(markdown_id, pinned):
-        raise HTTPException(status_code=404, detail="Markdown not found")
-    return {"ok": True}
-
-
-@app.put("/api/documents/pin")
-def api_toggle_document_pin(path: str, pinned: bool = True):
-    safe = (DOCUMENTS_DIR / path).resolve()
-    if not str(safe).startswith(str(DOCUMENTS_DIR)) or not safe.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
-    set_document_pinned(path, pinned)
-    return {"ok": True}
-
-
-@app.get("/api/pinned")
-def api_list_pinned(universe_id: Optional[int] = None):
-    """Return all pinned markdowns, documents, and links in one call."""
-    markdowns = [markdown_to_dict(m) for m in list_pinned_markdowns(universe_id=universe_id)]
-    doc_paths = list_pinned_documents(universe_id=universe_id)
-    docs = []
-    for rel_str in doc_paths:
-        f = DOCUMENTS_DIR / rel_str
-        if f.is_file():
-            docs.append({
-                "name": f.name,
-                "path": rel_str,
-                "extension": f.suffix.lower().lstrip("."),
-                "size": f.stat().st_size,
-            })
-    links = [link_to_dict(l) for l in list_pinned_links(universe_id=universe_id)]
-    diagrams = [diagram_summary_to_dict(d) for d in list_pinned_diagram_summaries(universe_id=universe_id)]
-    tables = [table_to_dict(t) for t in list_pinned_tables(universe_id=universe_id)]
-    scripts = [script_to_dict(s) for s in list_pinned_scripts(universe_id=universe_id)]
+@app.get("/api/synced")
+def api_list_synced(universe_id: Optional[int] = None):
+    """Return links marked for browser bookmark sync."""
     return {
-        "markdowns": markdowns,
-        "documents": docs,
-        "links": links,
-        "diagrams": diagrams,
-        "tables": tables,
-        "scripts": scripts,
+        "links": [link_to_dict(l) for l in list_synced_links(universe_id=universe_id)],
     }
 
 
@@ -746,9 +691,9 @@ def api_delete_link(link_id: int):
     return {"ok": True}
 
 
-@app.put("/api/links/{link_id}/pin")
-def api_toggle_link_pin(link_id: int, pinned: bool = True):
-    if not set_link_pinned(link_id, pinned):
+@app.put("/api/links/{link_id}/sync")
+def api_toggle_link_sync(link_id: int, synced: bool = True):
+    if not set_link_synced(link_id, synced):
         raise HTTPException(status_code=404, detail="Link not found")
     return {"ok": True}
 
@@ -1348,13 +1293,6 @@ def api_delete_script(script_id: int):
     return {"ok": True}
 
 
-@app.put("/api/scripts/{script_id}/pin")
-def api_toggle_script_pin(script_id: int, pinned: bool = True):
-    if not set_script_pinned(script_id, pinned):
-        raise HTTPException(status_code=404, detail="Script not found")
-    return {"ok": True}
-
-
 @app.post("/api/scripts/{script_id}/run")
 def api_run_script(script_id: int, timeout_seconds: int = 120):
     from src.python_task_executor import execute_python_source
@@ -1798,13 +1736,6 @@ def api_delete_diagram(diagram_id: int):
     return {"ok": True}
 
 
-@app.put("/api/diagrams/{diagram_id}/pin")
-def api_toggle_diagram_pin(diagram_id: int, pinned: bool = True):
-    if not set_diagram_pinned(diagram_id, pinned):
-        raise HTTPException(status_code=404, detail="Diagram not found")
-    return {"ok": True}
-
-
 # ── Tables ────────────────────────────────────────────────────────────────
 
 
@@ -1884,13 +1815,6 @@ def api_delete_table(table_id: int):
     if not delete_table(table_id):
         raise HTTPException(status_code=404, detail="Table not found")
     schedule_delete_index("table", table_id)
-    return {"ok": True}
-
-
-@app.put("/api/tables/{table_id}/pin")
-def api_toggle_table_pin(table_id: int, pinned: bool = True):
-    if not set_table_pinned(table_id, pinned):
-        raise HTTPException(status_code=404, detail="Table not found")
     return {"ok": True}
 
 

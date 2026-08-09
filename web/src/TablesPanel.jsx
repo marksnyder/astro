@@ -38,7 +38,7 @@ function columnTypeHint(type) {
   return 'Aa'
 }
 
-function TablesPanel({ categories, universeId, universes, onPinChange, onEditTable, refreshKey, onLoaded }) {
+function TablesPanel({ categories, universeId, universes, onEditTable, refreshKey, onLoaded }) {
   const [tables, setTables] = useState([])
   const [loading, setLoading] = useState(true)
   const csvInputRef = useRef(null)
@@ -67,14 +67,8 @@ function TablesPanel({ categories, universeId, universes, onPinChange, onEditTab
     if (!confirm('Delete this table and all its data?')) return
     await fetch(`/api/tables/${tableId}`, { method: 'DELETE' })
     fetchTables()
-    onPinChange?.()
-  }, [fetchTables, onPinChange])
+  }, [fetchTables])
 
-  const togglePin = useCallback(async (table) => {
-    await fetch(`/api/tables/${table.id}/pin?pinned=${!table.pinned}`, { method: 'PUT' })
-    fetchTables()
-    onPinChange?.()
-  }, [fetchTables, onPinChange])
 
   const moveToUniverse = useCallback(async (table, targetUniverseId, categoryId) => {
     const res = await fetch(`/api/tables/${table.id}/move-universe`, {
@@ -89,8 +83,7 @@ function TablesPanel({ categories, universeId, universes, onPinChange, onEditTab
       return
     }
     fetchTables()
-    onPinChange?.()
-  }, [fetchTables, onPinChange])
+  }, [fetchTables])
 
   const onCsvSelected = async (e) => {
     const file = e.target.files?.[0]
@@ -133,11 +126,6 @@ function TablesPanel({ categories, universeId, universes, onPinChange, onEditTab
         onOpen={() => onEditTable?.(table)}
         actions={(
           <>
-            <ActionIconButton className={table.pinned ? 'pinned' : ''} title={table.pinned ? 'Unpin' : 'Pin'} onClick={() => togglePin(table)}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill={table.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
-                <path d="M12 17v5" /><path d="M9 2h6l-1 7h4l-5 7H7l2-7H5l1-7z" />
-              </svg>
-            </ActionIconButton>
             <MoveToUniverseButton
               universes={universes}
               currentUniverseId={universeId}
@@ -153,7 +141,7 @@ function TablesPanel({ categories, universeId, universes, onPinChange, onEditTab
         )}
       />
     )
-  }, [moveToUniverse, onEditTable, remove, togglePin, universeId, universes])
+  }, [moveToUniverse, onEditTable, remove, universeId, universes])
 
   return (
     <ContentCanvasShell

@@ -191,8 +191,7 @@ function MobileMarkdowns({ categories, universeId, openMarkdown = null, onOpenMa
       .then(data => {
         const seen = new Set()
         const unique = data.filter(d => { if (seen.has(d.id)) return false; seen.add(d.id); return true })
-        unique.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0))
-        setMarkdowns(unique)
+                setMarkdowns(unique)
       })
       .catch(() => {})
   }, [filterCatId, universeId])
@@ -316,12 +315,6 @@ function MobileMarkdowns({ categories, universeId, openMarkdown = null, onOpenMa
     fetchMarkdowns()
   }
 
-  const togglePin = async (markdown) => {
-    const newPinned = !markdown.pinned
-    await fetch(`/api/markdowns/${markdown.id}/pin?pinned=${newPinned}`, { method: 'PUT' })
-    if (viewing) setViewing({ ...markdown, pinned: newPinned })
-    fetchMarkdowns()
-  }
 
   const stripHtml = (html, preserveBreaks = false) => {
     if (!html) return ''
@@ -349,9 +342,6 @@ function MobileMarkdowns({ categories, universeId, openMarkdown = null, onOpenMa
           </button>
           <span className="mn-view-header-title">Markdown</span>
           <span style={{ flex: 1 }} />
-          <button className={`mn-action-btn ${viewing.pinned ? 'mn-pin-active' : ''}`} onClick={() => togglePin(viewing)} title={viewing.pinned ? 'Unpin' : 'Pin to top'}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill={viewing.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l3 9h9l-7 5 3 9-8-6-8 6 3-9-7-5h9z" /></svg>
-          </button>
           <button className="mn-action-btn" onClick={() => startEdit(viewing)}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
           </button>
@@ -446,9 +436,8 @@ function MobileMarkdowns({ categories, universeId, openMarkdown = null, onOpenMa
               </span>
             )}
             renderItem={(markdown) => (
-              <div key={markdown.id} className={`mn-markdown-card ${markdown.pinned ? 'pinned' : ''}`} onClick={() => setViewing(markdown)}>
+              <div key={markdown.id} className="mn-markdown-card" onClick={() => setViewing(markdown)}>
                 <div className="mn-markdown-title">
-                  {markdown.pinned && <svg className="mn-pin-icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1"><path d="M12 2l3 9h9l-7 5 3 9-8-6-8 6 3-9-7-5h9z" /></svg>}
                   {markdown.title || 'Untitled'}
                 </div>
                 <div className="mn-markdown-preview">{stripHtml(markdown.body).slice(0, 100)}</div>
@@ -484,8 +473,7 @@ function MobileTables({ categories, universeId }) {
     fetch(`/api/tables?${params}`)
       .then(r => r.json())
       .then(data => {
-        data.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0))
-        setTables(data)
+                setTables(data)
       })
       .catch(() => {})
   }, [universeId])
@@ -761,8 +749,7 @@ function MobileScripts({ categories, universeId }) {
     fetch(`/api/scripts?${params}`)
       .then(r => r.json())
       .then(data => {
-        data.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0))
-        setScripts(data)
+                setScripts(data)
       })
       .catch(() => {})
   }, [filterCatId, universeId])
@@ -832,11 +819,6 @@ function MobileScripts({ categories, universeId }) {
     fetchScripts()
   }
 
-  const togglePin = async (script) => {
-    await fetch(`/api/scripts/${script.id}/pin?pinned=${!script.pinned}`, { method: 'PUT' })
-    setViewing(prev => (prev && prev.id === script.id ? { ...prev, pinned: !script.pinned } : prev))
-    fetchScripts()
-  }
 
   const runScript = async (script) => {
     setRunning(true)
@@ -874,9 +856,6 @@ function MobileScripts({ categories, universeId }) {
           </button>
           <span className="mn-view-header-title">Script</span>
           <span style={{ flex: 1 }} />
-          <button className={`mn-action-btn ${viewing.pinned ? 'mn-pin-active' : ''}`} onClick={() => togglePin(viewing)} title={viewing.pinned ? 'Unpin' : 'Pin to top'}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill={viewing.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l3 9h9l-7 5 3 9-8-6-8 6 3-9-7-5h9z" /></svg>
-          </button>
           <button className="mn-action-btn" onClick={() => startEdit(viewing)}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
           </button>
@@ -1003,9 +982,8 @@ function MobileScripts({ categories, universeId }) {
               </span>
             )}
             renderItem={(script) => (
-              <div key={script.id} className={`mn-markdown-card ${script.pinned ? 'pinned' : ''}`} onClick={() => openScript(script)}>
+              <div key={script.id} className="mn-markdown-card" onClick={() => openScript(script)}>
                 <div className="mn-markdown-title">
-                  {script.pinned && <svg className="mn-pin-icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1"><path d="M12 2l3 9h9l-7 5 3 9-8-6-8 6 3-9-7-5h9z" /></svg>}
                   {script.title || 'Untitled'}
                 </div>
                 <div className="mn-markdown-preview mn-script-card-preview">
