@@ -9,6 +9,7 @@ import { parseDiagramData, EMPTY_DIAGRAM_JSON } from './diagramParse'
 import CategoryTree from './CategoryTree'
 import AgentTasksPanel from './AgentTasksPanel'
 import PythonTasksPanel from './PythonTasksPanel'
+import { DEFAULT_SOURCE as DEFAULT_SCRIPT_SOURCE } from './ScriptsPanel'
 import ChatBackground from './ChatBackground'
 import Dashboard from './Dashboard'
 import { sortCategoriesForTree } from './categorySidebarOrder'
@@ -736,6 +737,292 @@ function MobileTables({ categories, universeId }) {
   )
 }
 
+// ── Scripts view ────────────────────────────────────────
+
+function MobileScripts({ categories, universeId }) {
+  const [scripts, setScripts] = useState([])
+  const [filterCatId, setFilterCatId] = useState(null)
+  const [viewing, setViewing] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [title, setTitle] = useState('')
+  const [source, setSource] = useState('')
+  const [categoryId, setCategoryId] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [running, setRunning] = useState(false)
+  const [runOutput, setRunOutput] = useState(null)
+  const [runStatus, setRunStatus] = useState(null)
+  const [timeoutSeconds, setTimeoutSeconds] = useState('120')
+  const titleRef = useRef(null)
+
+  const fetchScripts = useCallback(() => {
+    const params = new URLSearchParams()
+    if (filterCatId !== null) params.set('category_id', filterCatId)
+    if (universeId) params.set('universe_id', universeId)
+    fetch(`/api/scripts?${params}`)
+      .then(r => r.json())
+      .then(data => {
+        data.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0))
+        setScripts(data)
+      })
+      .catch(() => {})
+  }, [filterCatId, universeId])
+
+  useEffect(() => { fetchScripts() }, [universeId, filterCatId, fetchScripts])
+
+  const clearRunState = () => { setRunOutput(null); setRunStatus(null) }
+
+  const openScript = (script) => {
+    clearRunState()
+    setViewing(script)
+  }
+
+  const startNew = (presetCategoryId) => {
+    clearRunState()
+    setViewing(null)
+    setEditing('new')
+    setTitle('')
+    setSource(DEFAULT_SCRIPT_SOURCE)
+    setCategoryId(presetCategoryId ?? null)
+    setTimeout(() => titleRef.current?.focus(), 80)
+  }
+
+  const startEdit = (script) => {
+    clearRunState()
+    setViewing(null)
+    setEditing(script)
+    setTitle(script.title || '')
+    setSource(script.source || '')
+    setCategoryId(script.category_id ?? null)
+    setTimeout(() => titleRef.current?.focus(), 80)
+  }
+
+  const saveScript = async () => {
+    if (!title.trim() && !source.trim()) return
+    setSaving(true)
+    try {
+      const payload = { title: title.trim(), source, category_id: categoryId }
+      if (editing === 'new') {
+        const res = await fetch(`/api/scripts?universe_id=${universeId || 1}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        if (!res.ok) return
+        const created = await res.json()
+        setEditing(null)
+        setViewing(created)
+      } else {
+        const res = await fetch(`/api/scripts/${editing.id}`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        if (!res.ok) return
+        const updated = await res.json()
+        setEditing(null)
+        setViewing(updated)
+      }
+      fetchScripts()
+    } finally { setSaving(false) }
+  }
+
+  const remove = async (script) => {
+    if (!confirm(`Delete "${script.title || 'Untitled'}"? Scheduled Python tasks using it will also be removed.`)) return
+    await fetch(`/api/scripts/${script.id}`, { method: 'DELETE' })
+    setViewing(null)
+    setEditing(null)
+    fetchScripts()
+  }
+
+  const togglePin = async (script) => {
+    await fetch(`/api/scripts/${script.id}/pin?pinned=${!script.pinned}`, { method: 'PUT' })
+    setViewing(prev => (prev && prev.id === script.id ? { ...prev, pinned: !script.pinned } : prev))
+    fetchScripts()
+  }
+
+  const runScript = async (script) => {
+    setRunning(true)
+    clearRunState()
+    const timeout = Number(timeoutSeconds) || 120
+    try {
+      const res = await fetch(`/api/scripts/${script.id}/run?timeout_seconds=${timeout}`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setRunOutput(data.detail || 'Run failed')
+        setRunStatus('error')
+        return
+      }
+      setRunOutput(data.output ?? '')
+      setRunStatus(data.status || (data.ok ? 'success' : 'error'))
+    } catch (e) {
+      setRunOutput(e.message || 'Run failed')
+      setRunStatus('error')
+    } finally { setRunning(false) }
+  }
+
+  const formatDate = (iso) =>
+    iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''
+
+  const statusLabel = (s) =>
+    s === 'success' ? 'OK' : s === 'timeout' ? 'Timeout' : s === 'error' ? 'Error' : s
+
+  // ── View script ───────────────────────────
+  if (viewing) {
+    return (
+      <div className="mn-view">
+        <div className="mn-view-header">
+          <button className="mn-back-btn" onClick={() => { setViewing(null); clearRunState(); window.scrollTo(0, 0) }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+          </button>
+          <span className="mn-view-header-title">Script</span>
+          <span style={{ flex: 1 }} />
+          <button className={`mn-action-btn ${viewing.pinned ? 'mn-pin-active' : ''}`} onClick={() => togglePin(viewing)} title={viewing.pinned ? 'Unpin' : 'Pin to top'}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill={viewing.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l3 9h9l-7 5 3 9-8-6-8 6 3-9-7-5h9z" /></svg>
+          </button>
+          <button className="mn-action-btn" onClick={() => startEdit(viewing)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
+          </button>
+          <button className="mn-action-btn mn-action-danger" onClick={() => remove(viewing)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>
+          </button>
+        </div>
+        <div className="mn-view-body">
+          <h2 className="mn-view-title">{viewing.title || 'Untitled'}</h2>
+          <div className="mn-view-meta">
+            <span>{formatDate(viewing.updated_at)}</span>
+          </div>
+          <div className="mn-script-runbar">
+            <label className="mn-script-timeout">
+              Timeout
+              <input
+                type="number"
+                min={1}
+                max={3600}
+                value={timeoutSeconds}
+                onChange={(e) => setTimeoutSeconds(e.target.value)}
+              />
+              s
+            </label>
+            <button
+              type="button"
+              className="mn-script-run-btn"
+              disabled={running}
+              onClick={() => runScript(viewing)}
+            >
+              {running ? 'Running…' : 'Run'}
+            </button>
+          </div>
+          <div className="mn-script-section-title">
+            <span>Output</span>
+            {runStatus && (
+              <span className={`python-task-status python-task-status--${runStatus}`}>
+                {statusLabel(runStatus)}
+              </span>
+            )}
+          </div>
+          <pre className="python-task-output mn-script-output">
+            {running ? 'Running…' : runOutput ?? '(tap Run to execute)'}
+          </pre>
+          <div className="mn-script-section-title"><span>Source</span></div>
+          <pre className="mn-script-code">{viewing.source || ''}</pre>
+        </div>
+      </div>
+    )
+  }
+
+  // ── Edit / New script ─────────────────────
+  if (editing) {
+    return (
+      <div className="mn-edit">
+        <div className="mn-view-header">
+          <button className="mn-back-btn" onClick={() => setEditing(null)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+          </button>
+          <span className="mn-view-header-title">{editing === 'new' ? 'New Script' : 'Edit Script'}</span>
+          <span style={{ flex: 1 }} />
+          <button className="mn-save-btn" onClick={saveScript} disabled={saving || (!title.trim() && !source.trim())}>
+            {saving ? 'Saving...' : 'Save'}
+          </button>
+        </div>
+        <div className="mn-edit-body">
+          <input ref={titleRef} className="mn-edit-title" placeholder="Script title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <MobileCategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
+          <textarea
+            className="mn-edit-content mn-script-editor"
+            placeholder="# Python source"
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+          />
+        </div>
+      </div>
+    )
+  }
+
+  // ── Scripts list ──────────────────────────
+  return (
+    <div className="mn-list-view">
+      <div className="mn-search-bar">
+        <button className="mn-new-btn" onClick={() => startNew()} title="New script">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        </button>
+      </div>
+      <div className="mn-filter-bar">
+        <MobileCategorySelect categories={categories} value={filterCatId} onChange={setFilterCatId} />
+      </div>
+      <div className="mn-markdowns-list">
+        {scripts.length === 0 ? (
+          <div className="mn-empty">{filterCatId != null ? 'No scripts in this category.' : 'No scripts yet. Tap + to create one.'}</div>
+        ) : (
+          <MobileCategoryTree
+            universeId={universeId}
+            panelId="m.scripts"
+            categories={categories}
+            items={scripts}
+            itemKind="scripts"
+            getCategoryId={(s) => s.category_id}
+            getTitle={(s) => s.title || ''}
+            renderCategoryHeaderExtra={(categoryId) => (
+              <span className="ma-cat-header-extra">
+                <span className="ma-group-count">{scripts.filter((s) => (s.category_id ?? null) === (categoryId ?? null)).length}</span>
+                <button
+                  type="button"
+                  className="ma-cat-new-md-btn"
+                  title={categoryId == null ? 'New script in Uncategorized' : 'New script in this category'}
+                  aria-label={categoryId == null ? 'New script in Uncategorized' : 'New script in this category'}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    startNew(categoryId)
+                  }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                </button>
+              </span>
+            )}
+            renderItem={(script) => (
+              <div key={script.id} className={`mn-markdown-card ${script.pinned ? 'pinned' : ''}`} onClick={() => openScript(script)}>
+                <div className="mn-markdown-title">
+                  {script.pinned && <svg className="mn-pin-icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1"><path d="M12 2l3 9h9l-7 5 3 9-8-6-8 6 3-9-7-5h9z" /></svg>}
+                  {script.title || 'Untitled'}
+                </div>
+                <div className="mn-markdown-preview mn-script-card-preview">
+                  {(script.source || '').split('\n').filter(l => l.trim()).slice(0, 2).join(' · ').slice(0, 100)}
+                </div>
+                <div className="mn-markdown-card-footer">
+                  <span className="mn-markdown-date">{formatDate(script.updated_at)}</span>
+                </div>
+              </div>
+            )}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ── Read-only Documents, Links, Diagrams (tab views) ────
 
 function formatDocSize(bytes) {
@@ -1271,6 +1558,7 @@ function MobileApp() {
           />
         )}
         {view === 'tables' && <MobileTables categories={categories} universeId={currentUniverseId} />}
+        {view === 'scripts' && <MobileScripts categories={categories} universeId={currentUniverseId} />}
         {view === 'documents' && <MobileDocumentsReadonly categories={categories} universeId={currentUniverseId} />}
         {view === 'links' && <MobileLinksReadonly categories={categories} universeId={currentUniverseId} />}
         {view === 'diagrams' && <MobileDiagramsReadonly categories={categories} universeId={currentUniverseId} />}
@@ -1326,6 +1614,12 @@ function MobileApp() {
             <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" />
           </svg>
           <span>Diagrams</span>
+        </button>
+        <button className={`m-tab ${view === 'scripts' ? 'active' : ''}`} onClick={() => setView('scripts')}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
+          </svg>
+          <span>Scripts</span>
         </button>
         <button className={`m-tab ${view === 'categories' ? 'active' : ''}`} onClick={() => setView('categories')}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

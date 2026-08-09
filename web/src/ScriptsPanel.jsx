@@ -7,7 +7,7 @@ import { MoveToUniverseButton } from './MoveToUniverseButton'
 import ContentCanvasShell from './categoryCanvas/ContentCanvasShell'
 import { ActionIconButton, CanvasItemRow } from './categoryCanvas/CanvasItemRow'
 
-const DEFAULT_SOURCE = `import os
+export const DEFAULT_SOURCE = `import os
 
 # ASTRO_BASE_URL, ASTRO_API_KEY, ASTRO_UNIVERSE_ID are set when the script runs
 base = os.environ.get("ASTRO_BASE_URL", "http://127.0.0.1:8000")
