@@ -463,11 +463,17 @@ export function MarkdownEditorView({ markdown, categories, onClose, onSaved, pre
   const initializedRef = useRef(false)
   const latestFieldsRef = useRef({ title: '', body: '', categoryId: null })
   const doAutosaveRef = useRef(null)
+  const lastSavedRef = useRef(null)
+  const onSavedRef = useRef(onSaved)
   // Only re-hydrate local state when the *document* changes, not when the parent passes a new object for the same id (e.g. after list refresh or autosave).
   // Include category for new docs so "new in category" from the sidebar updates the picker when reusing the same tab.
   const newDocCategoryKey =
     markdown?.category_id === undefined ? 'u' : markdown?.category_id === null ? 'n' : String(markdown.category_id)
   const markdownSyncKey = isNew ? `new:${markdown?._key ?? 'default'}:${newDocCategoryKey}` : markdown?.id
+
+  // Parents typically pass a fresh `onSaved` on every render; keeping it in a ref stops autosave
+  // from being rescheduled by renders that the save itself triggered.
+  useEffect(() => { onSavedRef.current = onSaved })
 
   const htmlToMarkdownText = (html) => {
     if (!html) return ''
@@ -485,13 +491,17 @@ export function MarkdownEditorView({ markdown, categories, onClose, onSaved, pre
     setCreatedId(null)
     initializedRef.current = false
     if (isNew) {
+      const cat = markdown?.category_id === undefined ? null : markdown.category_id
       setTitle('')
       setBody('')
-      setCategoryId(markdown?.category_id === undefined ? null : markdown.category_id)
+      setCategoryId(cat)
+      lastSavedRef.current = { title: '', body: '', categoryId: cat }
     } else {
+      const nextBody = htmlToMarkdownText(markdown.body)
       setTitle(markdown.title || '')
-      setBody(htmlToMarkdownText(markdown.body))
+      setBody(nextBody)
       setCategoryId(markdown.category_id)
+      lastSavedRef.current = { title: markdown.title || '', body: nextBody, categoryId: markdown.category_id }
     }
     if (isNew) setTimeout(() => titleRef.current?.focus(), 50)
     setTimeout(() => { initializedRef.current = true }, 0)
@@ -502,26 +512,33 @@ export function MarkdownEditorView({ markdown, categories, onClose, onSaved, pre
   const doAutosave = useCallback(async (t, b, catId, opts = {}) => {
     const { silent } = opts
     if (!t.trim() && !b.trim()) return
+    const lastSaved = lastSavedRef.current
+    if (lastSaved && lastSaved.title === t && lastSaved.body === b && lastSaved.categoryId === catId) return
+    lastSavedRef.current = { title: t, body: b, categoryId: catId }
     const payload = { title: t, body: b, category_id: catId }
     const effectiveId = createdId || (!isNew ? markdown.id : null)
-    if (effectiveId) {
-      await fetch(`/api/markdowns/${effectiveId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      onSaved?.(null, false)
-    } else {
-      const res = await fetch(`/api/markdowns?universe_id=${markdown.universeId || 1}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      const created = await res.json()
-      if (!silent) setCreatedId(created.id)
-      onSaved?.(created, false)
+    try {
+      if (effectiveId) {
+        await fetch(`/api/markdowns/${effectiveId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        onSavedRef.current?.(null, false)
+      } else {
+        const res = await fetch(`/api/markdowns?universe_id=${markdown.universeId || 1}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const created = await res.json()
+        if (!silent) setCreatedId(created.id)
+        onSavedRef.current?.(created, false)
+      }
+    } catch {
+      lastSavedRef.current = lastSaved
     }
-  }, [markdown?.id, markdown?.universeId, isNew, onSaved, createdId])
+  }, [markdown?.id, markdown?.universeId, isNew, createdId])
 
   useEffect(() => {
     if (!initializedRef.current) return
