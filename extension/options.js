@@ -3,6 +3,7 @@ const $server = document.getElementById('server')
 const $apiKey = document.getElementById('apiKey')
 const $syncBookmarks = document.getElementById('syncBookmarks')
 const $syncStatus = document.getElementById('syncStatus')
+const $syncNow = document.getElementById('syncNow')
 const $saved = document.getElementById('saved')
 
 function flashSaved() {
@@ -24,28 +25,37 @@ function sendMessage(message) {
   })
 }
 
-async function syncNow() {
+async function syncNow({ manual = false } = {}) {
+  $syncNow.disabled = true
   setStatus('Syncing…')
-  const response = await sendMessage({ type: 'refresh-pinned' })
-  if (!response) {
-    setStatus('Could not reach the extension background worker', true)
-    return
+  try {
+    const response = await sendMessage({ type: 'refresh-pinned' })
+    if (!response) {
+      setStatus('Could not reach the extension background worker', true)
+      return
+    }
+    if (response.disabled) {
+      setStatus(manual ? 'Turn on mirroring above to sync bookmarks.' : '', manual)
+      return
+    }
+    if (!response.ok) {
+      setStatus(response.error || 'Sync failed', true)
+      return
+    }
+    const count = response.count || 0
+    const folderCount = response.folderCount || response.universeCount || 0
+    const at = new Date().toLocaleTimeString()
+    const summary = `Synced ${count} link${count === 1 ? '' : 's'} across `
+      + `${folderCount} universe${folderCount === 1 ? '' : 's'} at ${at}.`
+    setStatus(response.warning ? `${summary} ${response.warning}.` : summary, Boolean(response.warning))
+  } finally {
+    $syncNow.disabled = false
   }
-  if (response.disabled) {
-    setStatus('')
-    return
-  }
-  if (!response.ok) {
-    setStatus(response.error || 'Sync failed', true)
-    return
-  }
-  const count = response.count || 0
-  const universeCount = response.universeCount || 0
-  setStatus(
-    `Synced ${count} link${count === 1 ? '' : 's'} across `
-    + `${universeCount} universe${universeCount === 1 ? '' : 's'}.`,
-  )
 }
+
+$syncNow.addEventListener('click', () => {
+  void syncNow({ manual: true })
+})
 
 async function init() {
   const stored = await chrome.storage.local.get(['astroServer', 'astroApiKey', 'syncBookmarks'])

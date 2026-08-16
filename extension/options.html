@@ -84,6 +84,19 @@
       transition: opacity 0.2s;
     }
     .saved.show { opacity: 1; }
+    button {
+      margin-top: 10px;
+      padding: 8px 14px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: default; }
     .status {
       margin-top: 8px;
       font-size: 12px;
@@ -114,9 +127,10 @@
       <input type="checkbox" id="syncBookmarks">
       <label class="check-copy" for="syncBookmarks">
         Mirror synced links to the bookmarks bar
-        <span class="check-hint">Creates one top-level folder per universe on your real bookmarks bar for links marked Sync. Requires permission to manage bookmarks; press Ctrl/Cmd+Shift+B if the bar is hidden.</span>
+        <span class="check-hint">Creates one top-level folder per universe on your real bookmarks bar for links marked Sync. Requires permission to manage bookmarks; press Ctrl/Cmd+Shift+B if the bar is hidden. Syncs automatically every minute — use the button below to run one immediately.</span>
       </label>
     </div>
+    <button type="button" id="syncNow">Sync bookmarks now</button>
     <div class="status" id="syncStatus"></div>
   </div>
 

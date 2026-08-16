@@ -113,38 +113,58 @@ async function fetchPinnedFromServer() {
   const universes = await universesRes.json()
   if (!Array.isArray(universes)) throw new Error('Universes response was not a list')
 
+  // A single failing universe must not discard the whole payload, or one bad
+  // response would leave every universe stale.
   return Promise.all(universes.map(async (universe) => {
-    const params = new URLSearchParams({ universe_id: String(universe.id) })
-    const res = await fetch(`${server}/api/synced?${params}`, { headers })
-    if (!res.ok) {
-      const text = await res.text().catch(() => '')
-      throw new Error(text || `Synced links request failed for ${universe.name} (${res.status})`)
-    }
-    return {
-      id: universe.id,
-      name: universe.name,
-      synced: await res.json(),
+    try {
+      const params = new URLSearchParams({ universe_id: String(universe.id) })
+      const res = await fetch(`${server}/api/synced?${params}`, { headers })
+      if (!res.ok) {
+        const text = await res.text().catch(() => '')
+        throw new Error(text || `request failed (${res.status})`)
+      }
+      return { id: universe.id, name: universe.name, synced: await res.json(), error: null }
+    } catch (error) {
+      return {
+        id: universe.id,
+        name: universe.name,
+        synced: null,
+        error: error?.message || 'synced links request failed',
+      }
     }
   }))
 }
 
 async function refreshPinnedCache() {
+  const existing = await chrome.storage.local.get('pinnedCache')
+  const prev = existing.pinnedCache || {}
   try {
-    const universes = await fetchPinnedFromServer()
+    const fetched = await fetchPinnedFromServer()
+    const prevById = new Map((prev.universes || []).map((u) => [String(u.id), u]))
+    // Universes we could not load keep their previous links so the sync leaves
+    // their folders as they are instead of emptying them.
+    const universes = fetched.map((u) => ({
+      id: u.id,
+      name: u.name,
+      synced: u.synced || prevById.get(String(u.id))?.synced || null,
+    }))
+    const failed = fetched.filter((u) => u.error)
     const payload = {
       universes,
       fetchedAt: Date.now(),
       error: null,
+      partialError: failed.length
+        ? `Could not load ${failed.map((u) => u.name).join(', ')}`
+        : null,
     }
     await chrome.storage.local.set({ pinnedCache: payload })
     return payload
   } catch (error) {
-    const existing = await chrome.storage.local.get('pinnedCache')
-    const prev = existing.pinnedCache || {}
     const payload = {
       universes: prev.universes || null,
       fetchedAt: prev.fetchedAt || null,
       error: error?.message || 'Failed to load synced links',
+      partialError: null,
     }
     await chrome.storage.local.set({ pinnedCache: payload })
     return payload
@@ -202,9 +222,9 @@ async function removeLegacyRootFolders(barId) {
 async function removeTrackedUniverseFolders() {
   const barId = await findBookmarksBarId()
   const knownFolders = await getKnownUniverseFolders()
-  for (const folderId of Object.values(knownFolders)) {
+  for (const { id } of Object.values(knownFolders)) {
     try {
-      const [node] = await chrome.bookmarks.get(String(folderId))
+      const [node] = await chrome.bookmarks.get(String(id))
       if (node && !node.url) await chrome.bookmarks.removeTree(node.id)
     } catch {
       // Already gone.
@@ -242,20 +262,68 @@ async function reconcileBookmarkItems(folderId, desired) {
   }
 }
 
+/**
+ * Tracked folders are stored as { universeId: { id, title } }. Older versions
+ * stored a bare id string, so those are upgraded on read.
+ */
 async function getKnownUniverseFolders() {
   const stored = await chrome.storage.local.get(UNIVERSE_FOLDER_IDS_KEY)
   const raw = stored[UNIVERSE_FOLDER_IDS_KEY]
-  return raw && typeof raw === 'object' ? raw : {}
+  const known = {}
+  if (!raw || typeof raw !== 'object') return known
+  for (const [universeId, value] of Object.entries(raw)) {
+    if (typeof value === 'string' || typeof value === 'number') {
+      known[universeId] = { id: String(value), title: null }
+    } else if (value && typeof value === 'object' && value.id != null) {
+      known[universeId] = {
+        id: String(value.id),
+        title: typeof value.title === 'string' ? value.title : null,
+      }
+    }
+  }
+  return known
 }
 
-async function validFolderId(id, parentId) {
+async function folderOnBar(id, barId) {
   if (!id) return null
   try {
     const [node] = await chrome.bookmarks.get(String(id))
-    return node && !node.url && node.parentId === parentId ? node.id : null
+    return node && !node.url && node.parentId === barId ? node : null
   } catch {
     return null
   }
+}
+
+/**
+ * Pick the bar folder for one universe.
+ *
+ * Bookmark ids are not dependable long term — Chrome reassigns them when
+ * bookmarks are restored or merged by profile sync — so a tracked id is only
+ * trusted while the folder still carries the title we wrote. Each folder is
+ * also claimed by at most one universe per run; without that, two universes
+ * whose stored ids point at the same folder would both write into it and only
+ * the last one would end up on the bar.
+ */
+async function resolveUniverseFolder({ universeId, title, known, barId, claimed }) {
+  const tracked = known[universeId]
+  if (tracked && !claimed.has(tracked.id)) {
+    const node = await folderOnBar(tracked.id, barId)
+    const expected = tracked.title == null ? title : tracked.title
+    if (node && (node.title === expected || node.title === title)) return node
+  }
+
+  // Adopt a folder we lost track of (after a reinstall, say) rather than
+  // creating a second folder with the same name. Folders another universe
+  // tracks are off limits.
+  const trackedIds = new Set(Object.values(known).map((entry) => entry.id))
+  const siblings = await chrome.bookmarks.getChildren(barId)
+  const adopted = siblings.find((node) => !node.url
+    && node.title === title
+    && !claimed.has(node.id)
+    && !trackedIds.has(node.id))
+  if (adopted) return adopted
+
+  return chrome.bookmarks.create({ parentId: barId, title })
 }
 
 /**
@@ -280,46 +348,49 @@ async function syncPinnedBookmarks() {
   // Drop the old Astro Sync / Astro Pinned wrappers so universes sit on the bar.
   await removeLegacyRootFolders(barId)
 
-  const knownFolders = await getKnownUniverseFolders()
+  const known = await getKnownUniverseFolders()
   const nextFolders = {}
+  const claimed = new Set()
   let count = 0
+  let skipped = 0
 
   for (const universe of cache.universes) {
     const universeId = String(universe.id)
     const title = bookmarkTitle(universe.name, `Universe ${universeId}`)
-    let folderId = await validFolderId(knownFolders[universeId], barId)
-    if (!folderId) {
-      const folder = await chrome.bookmarks.create({
-        parentId: barId,
-        title,
-      })
-      folderId = folder.id
-    } else {
-      const [folder] = await chrome.bookmarks.get(folderId)
-      if (folder.title !== title) await chrome.bookmarks.update(folderId, { title })
-    }
+    const folder = await resolveUniverseFolder({ universeId, title, known, barId, claimed })
+    claimed.add(folder.id)
+    if (folder.title !== title) await chrome.bookmarks.update(folder.id, { title })
+    nextFolders[universeId] = { id: folder.id, title }
 
-    nextFolders[universeId] = folderId
+    // A universe whose links could not be loaded keeps whatever is already in
+    // its folder; reconciling against nothing would wipe it.
+    if (!universe.synced) {
+      skipped += 1
+      continue
+    }
     const desired = syncedBookmarks(universe.synced)
-    await reconcileBookmarkItems(folderId, desired)
+    await reconcileBookmarkItems(folder.id, desired)
     count += desired.length
   }
 
-  // Remove only folders we used to manage for universes that no longer exist.
-  const nextFolderIds = new Set(Object.values(nextFolders).map(String))
-  for (const [universeId, folderId] of Object.entries(knownFolders)) {
-    if (nextFolders[universeId] || nextFolderIds.has(String(folderId))) continue
-    try {
-      const [node] = await chrome.bookmarks.get(String(folderId))
-      if (node && !node.url) await chrome.bookmarks.removeTree(node.id)
-    } catch {
-      // Already gone.
-    }
+  // Remove folders for universes that no longer exist, but only when the folder
+  // still has the title we gave it — a reassigned id could otherwise point at
+  // one of the user's own folders.
+  for (const [universeId, entry] of Object.entries(known)) {
+    if (nextFolders[universeId] || claimed.has(entry.id) || entry.title == null) continue
+    const node = await folderOnBar(entry.id, barId)
+    if (node && node.title === entry.title) await chrome.bookmarks.removeTree(node.id)
   }
 
   await chrome.storage.local.set({ [UNIVERSE_FOLDER_IDS_KEY]: nextFolders })
 
-  return { ok: true, count, universeCount: cache.universes.length }
+  return {
+    ok: true,
+    count,
+    universeCount: cache.universes.length,
+    folderCount: Object.keys(nextFolders).length,
+    skipped,
+  }
 }
 
 /**
@@ -340,7 +411,9 @@ function queueSync() {
 async function refreshAndSync() {
   const payload = await refreshPinnedCache()
   if (payload.error) return { ok: false, error: payload.error }
-  return queueSync()
+  const result = await queueSync()
+  if (result.ok && payload.partialError) return { ...result, warning: payload.partialError }
+  return result
 }
 
 function ensurePinnedAlarm() {

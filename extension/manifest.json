@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Astro Browse",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "description": "Open Astro Links, save tabs, and mirror synced links onto your bookmarks bar",
   "permissions": ["storage", "tabs", "alarms"],
   "optional_permissions": ["bookmarks"],
