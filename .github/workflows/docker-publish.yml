@@ -15,6 +15,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      HAS_APPSTACK_SECRETS: ${{ secrets.APPSTACK_REGISTRY_USERNAME != '' && secrets.APPSTACK_REGISTRY_PASSWORD != '' }}
 
     steps:
       - name: Checkout
@@ -83,19 +85,19 @@ jobs:
         run: echo "${{ secrets.GITHUB_TOKEN }}" | crane auth login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Log in to AppStack operational registry
-        if: ${{ secrets.APPSTACK_REGISTRY_USERNAME != '' && secrets.APPSTACK_REGISTRY_PASSWORD != '' }}
+        if: env.HAS_APPSTACK_SECRETS == 'true'
         run: echo "${{ secrets.APPSTACK_REGISTRY_PASSWORD }}" | crane auth login appstack.tailce22f9.ts.net:5000 -u "${{ secrets.APPSTACK_REGISTRY_USERNAME }}" --password-stdin
 
       - name: Publish short SHA to AppStack registry
-        if: ${{ secrets.APPSTACK_REGISTRY_USERNAME != '' && secrets.APPSTACK_REGISTRY_PASSWORD != '' }}
+        if: env.HAS_APPSTACK_SECRETS == 'true'
         run: crane copy --insecure "${GHCR_IMAGE}:${SHORT_SHA}" "${APPSTACK_IMAGE}:${SHORT_SHA}"
 
       - name: Publish latest to AppStack registry
-        if: ${{ secrets.APPSTACK_REGISTRY_USERNAME != '' && secrets.APPSTACK_REGISTRY_PASSWORD != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        if: env.HAS_APPSTACK_SECRETS == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         run: crane copy --insecure "${GHCR_IMAGE}:${SHORT_SHA}" "${APPSTACK_IMAGE}:latest"
 
       - name: Verify AppStack digests
-        if: ${{ secrets.APPSTACK_REGISTRY_USERNAME != '' && secrets.APPSTACK_REGISTRY_PASSWORD != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        if: env.HAS_APPSTACK_SECRETS == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         run: |
           sha_digest="$(crane digest --insecure "${APPSTACK_IMAGE}:${SHORT_SHA}")"
           latest_digest="$(crane digest --insecure "${APPSTACK_IMAGE}:latest")"
