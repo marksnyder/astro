@@ -241,7 +241,8 @@ This repository is AppFactory-managed for day-to-day delivery:
 - App changes are expected to land through pull requests.
 - Container publishing is handled by `.github/workflows/docker-publish.yml`.
 - The publish workflow builds the React frontend, then builds/pushes the app container.
-- Images are published to both Docker Hub (`marksnyder/astro`) and GHCR (`ghcr.io/<owner>/<repo>`).
+- Images are published to Docker Hub (`marksnyder/astro`), GHCR (`ghcr.io/<owner>/<repo>`), and the AppStack operational registry (`appstack.tailce22f9.ts.net:5000/marksnyder/astro`).
+- Required GitHub secrets for AppStack registry publishing: `APPSTACK_REGISTRY_USERNAME` and `APPSTACK_REGISTRY_PASSWORD`.
 
 ---
 

@@ -19,7 +19,9 @@
 ## CI/CD Notes
 - Container publish workflow: `.github/workflows/docker-publish.yml`.
 - Primary Dockerfile: `deploy/Dockerfile`.
-- Keep Docker Hub publishing behavior intact; GHCR is supported in parallel.
+- Keep Docker Hub publishing behavior intact; GHCR and AppStack operational registry publishing run in parallel.
+- AppStack operational registry target: `appstack.tailce22f9.ts.net:5000/marksnyder/astro`.
+- AppStack GitHub secrets: `APPSTACK_REGISTRY_USERNAME`, `APPSTACK_REGISTRY_PASSWORD`.
 
 ## Change Guidance
 - Preserve existing application behavior and API routes.
