@@ -234,6 +234,54 @@ http://your-astro-host:8000/mcp/
 
 ---
 
+## AppFactory Managed Workflow
+
+This repository is AppFactory-managed for day-to-day delivery:
+
+- App changes are expected to land through pull requests.
+- Container publishing is handled by `.github/workflows/docker-publish.yml`.
+- The publish workflow builds the React frontend, then builds/pushes the app container.
+- Images are published to both Docker Hub (`marksnyder/astro`) and GHCR (`ghcr.io/<owner>/<repo>`).
+
+---
+
+## Local Development (React + FastAPI)
+
+Set up dependencies:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cd web && npm ci
+```
+
+Run backend and frontend in separate terminals:
+
+```bash
+# terminal 1 (repo root)
+source .venv/bin/activate
+python -m src.main serve --reload --port 8000
+
+# terminal 2
+cd web
+npm run dev
+```
+
+- FastAPI backend: `http://localhost:8000`
+- Vite frontend: `http://localhost:5173` (proxies `/api` to backend)
+
+### VS Code Run and Debug
+
+The repository includes backend debug entries in `.vscode/launch.json` plus:
+
+- `Frontend (Vite dev server)`
+- `Full Stack (FastAPI + Vite)` compound launch
+
+Use the full-stack compound for the standard managed-app workflow.
+
+---
+
 ## Building from Source
 
 ```bash
