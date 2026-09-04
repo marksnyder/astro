@@ -14,6 +14,7 @@ from src.markdowns import (
     mark_agent_task_run,
 )
 from src.schedule_tz import now_in_schedule_tz
+from src.scheduler_leader_lock import acquire_scheduler_leadership, release_scheduler_leadership
 
 CHECK_INTERVAL = 30
 CHANNEL_COOLDOWN = 60
@@ -116,16 +117,23 @@ class AgentTaskRunner:
             remaining = self._channel_cooldown_remaining(channel)
 
     def _run(self) -> None:
-        time.sleep(5)
-        while not self._stopping:
-            try:
-                self._tick()
-            except Exception as e:
-                print(f"[Agent Tasks] Tick error: {e}")
-            for _ in range(CHECK_INTERVAL):
-                if self._stopping:
-                    return
-                time.sleep(1)
+        leader_handle = acquire_scheduler_leadership("agent-task-runner", lambda: self._stopping)
+        if leader_handle is None:
+            return
+        print("[Agent Tasks] Scheduler leader acquired")
+        try:
+            time.sleep(5)
+            while not self._stopping:
+                try:
+                    self._tick()
+                except Exception as e:
+                    print(f"[Agent Tasks] Tick error: {e}")
+                for _ in range(CHECK_INTERVAL):
+                    if self._stopping:
+                        return
+                    time.sleep(1)
+        finally:
+            release_scheduler_leadership(leader_handle)
 
     def _tick(self) -> None:
         now_utc = datetime.now(timezone.utc)
