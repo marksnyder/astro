@@ -6,6 +6,111 @@ import { CategoryPicker, EmojiPopover } from './CategoryTree'
 const COLUMNS = [0, 1, 2, 3]
 const REFRESH_MS = 30_000
 
+const DASHBOARD_BG_COLORS = [
+  { id: null, label: 'Default', swatch: '#252526', isDefault: true },
+  { id: 'slate', label: 'Slate', swatch: '#5a6270' },
+  { id: 'red', label: 'Red', swatch: '#c94a52' },
+  { id: 'orange', label: 'Orange', swatch: '#d97736' },
+  { id: 'yellow', label: 'Yellow', swatch: '#d4b13b' },
+  { id: 'green', label: 'Green', swatch: '#3fa368' },
+  { id: 'teal', label: 'Teal', swatch: '#38a3b0' },
+  { id: 'blue', label: 'Blue', swatch: '#3794ff' },
+  { id: 'purple', label: 'Purple', swatch: '#8f6ad4' },
+  { id: 'pink', label: 'Pink', swatch: '#cc5a9c' },
+]
+
+function getBgColorMeta(colorId) {
+  return DASHBOARD_BG_COLORS.find((c) => c.id === (colorId || null)) || DASHBOARD_BG_COLORS[0]
+}
+
+function BgColorSwatches({ value, onChange }) {
+  const activeId = value || null
+  return (
+    <div className="dashboard-color-swatches" role="radiogroup" aria-label="Background color">
+      {DASHBOARD_BG_COLORS.map((c) => {
+        const selected = activeId === c.id
+        return (
+          <button
+            key={c.id || 'default'}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            className={`dashboard-color-swatch ${c.isDefault ? 'is-default' : ''} ${selected ? 'is-selected' : ''}`}
+            style={{ '--swatch-color': c.swatch }}
+            title={c.label}
+            aria-label={c.label}
+            onClick={() => onChange(c.id)}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+function BgColorPopover({ value, onChange }) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef(null)
+  const active = getBgColorMeta(value)
+
+  useEffect(() => {
+    if (!open) return undefined
+    const handlePointerDown = (e) => {
+      if (rootRef.current && !rootRef.current.contains(e.target)) {
+        setOpen(false)
+      }
+    }
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div
+      ref={rootRef}
+      className="dashboard-color-popover-wrap"
+      draggable={false}
+      onDragStart={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        className={`dashboard-icon-btn dashboard-color-trigger ${active.isDefault ? 'is-default' : ''}`}
+        title={`Background color: ${active.label}`}
+        aria-label={`Background color: ${active.label}`}
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen((prev) => !prev)
+        }}
+      >
+        <span
+          className="dashboard-color-dot"
+          style={{ '--swatch-color': active.swatch }}
+        />
+      </button>
+      {open && (
+        <div
+          className="dashboard-color-popover"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <BgColorSwatches
+            value={value}
+            onChange={(nextColor) => {
+              onChange(nextColor)
+              setOpen(false)
+            }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
 function lastCategoryStorageKey(universeId) {
   return `dashboard-md-last-category:${universeId || 1}`
 }
@@ -127,6 +232,7 @@ function WidgetEditorModal({ mode, initial, onSave, onClose }) {
   const [tag, setTag] = useState(initial?.tag || '')
   const [body, setBody] = useState(initial?.body || '')
   const [columnIndex, setColumnIndex] = useState(initial?.column_index ?? 0)
+  const [bgColor, setBgColor] = useState(initial?.bg_color || null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const bodyRef = useRef(null)
@@ -157,7 +263,7 @@ function WidgetEditorModal({ mode, initial, onSave, onClose }) {
     setSaving(true)
     setError('')
     try {
-      await onSave({ tag, title: '', body, column_index: Number(columnIndex) })
+      await onSave({ tag, title: '', body, column_index: Number(columnIndex), bg_color: bgColor })
       onClose()
     } catch (err) {
       setError(err.message || 'Save failed')
@@ -192,6 +298,10 @@ function WidgetEditorModal({ mode, initial, onSave, onClose }) {
               ))}
             </select>
           </label>
+          <div className="dashboard-field">
+            <span>Background color</span>
+            <BgColorSwatches value={bgColor} onChange={setBgColor} />
+          </div>
           <label className="dashboard-field dashboard-field-grow">
             <span className="dashboard-field-label-row">
               Markdown body
@@ -237,6 +347,7 @@ function MarkdownLinkModal({ universeId, categories = [], initialColumn = 0, onS
   const [body, setBody] = useState('')
   const [categoryId, setCategoryId] = useState(() => loadLastCategoryId(universeId, categories))
   const [columnIndex, setColumnIndex] = useState(initialColumn)
+  const [bgColor, setBgColor] = useState(null)
   const [query, setQuery] = useState('')
   const [loadingList, setLoadingList] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -280,6 +391,7 @@ function MarkdownLinkModal({ universeId, categories = [], initialColumn = 0, onS
         await onSave({
           markdown_id: Number(markdownId),
           column_index: Number(columnIndex),
+          bg_color: bgColor,
         })
       } else {
         if (!title.trim()) throw new Error('Title is required')
@@ -288,6 +400,7 @@ function MarkdownLinkModal({ universeId, categories = [], initialColumn = 0, onS
           body,
           category_id: categoryId,
           column_index: Number(columnIndex),
+          bg_color: bgColor,
         })
         saveLastCategoryId(universeId, categoryId)
       }
@@ -331,6 +444,11 @@ function MarkdownLinkModal({ universeId, categories = [], initialColumn = 0, onS
               ))}
             </select>
           </label>
+
+          <div className="dashboard-field">
+            <span>Background color</span>
+            <BgColorSwatches value={bgColor} onChange={setBgColor} />
+          </div>
 
           {mode === 'existing' ? (
             <>
@@ -412,6 +530,7 @@ function DashboardWidgetCard({
   universeId,
   onRefreshWidget,
   onEdit,
+  onColorChange,
   onDelete,
   dropEdge,
   isDragging,
@@ -440,6 +559,7 @@ function DashboardWidgetCard({
   return (
     <article
       className={className}
+      data-bg-color={widget.bg_color || undefined}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move'
@@ -463,6 +583,10 @@ function DashboardWidgetCard({
         <span className="dashboard-widget-drag" title="Drag to reorder">⋮⋮</span>
         <code className="dashboard-widget-tag">{widget.tag}</code>
         <span style={{ flex: 1 }} />
+        <BgColorPopover
+          value={widget.bg_color}
+          onChange={(color) => onColorChange(widget, color)}
+        />
         <button type="button" className="dashboard-icon-btn" onClick={() => onEdit(widget)} title="Edit">✎</button>
         <button type="button" className="dashboard-icon-btn danger" onClick={() => onDelete(widget)} title="Delete">×</button>
       </div>
@@ -480,6 +604,7 @@ function DashboardMarkdownLinkCard({
   dropEdge,
   isDragging,
   onOpen,
+  onColorChange,
   onDelete,
   onDragStart,
   onDragOver,
@@ -498,6 +623,7 @@ function DashboardMarkdownLinkCard({
   return (
     <article
       className={className}
+      data-bg-color={link.bg_color || undefined}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move'
@@ -527,6 +653,10 @@ function DashboardMarkdownLinkCard({
         <span className="dashboard-markdown-link-label">Markdown</span>
         <span className="dashboard-markdown-link-title">{link.title || 'Untitled'}</span>
       </button>
+      <BgColorPopover
+        value={link.bg_color}
+        onChange={(color) => onColorChange(link, color)}
+      />
       <button
         type="button"
         className="dashboard-icon-btn danger"
@@ -609,6 +739,7 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
             || old.body !== fresh.body
             || old.column_index !== fresh.column_index
             || old.sort_order !== fresh.sort_order
+            || (old.bg_color || null) !== (fresh.bg_color || null)
           ) {
             changed = true
             return fresh
@@ -631,6 +762,7 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
             || old.title !== fresh.title
             || old.column_index !== fresh.column_index
             || old.sort_order !== fresh.sort_order
+            || (old.bg_color || null) !== (fresh.bg_color || null)
           ) {
             changed = true
             return fresh
@@ -721,11 +853,11 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
     }
   }
 
-  const handleCreate = async ({ tag, title, body, column_index }) => {
+  const handleCreate = async ({ tag, title, body, column_index, bg_color }) => {
     const res = await fetch('/api/dashboard/widgets', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tag, title, body, column_index, universe_id: uid }),
+      body: JSON.stringify({ tag, title, body, column_index, bg_color, universe_id: uid }),
     })
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
@@ -734,17 +866,35 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
     await load({ silent: true })
   }
 
-  const handleUpdate = async ({ tag, title, body, column_index }) => {
+  const handleUpdate = async ({ tag, title, body, column_index, bg_color }) => {
     const res = await fetch(`/api/dashboard/widgets/${encodeURIComponent(tag)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tag, title, body, column_index, universe_id: uid }),
+      body: JSON.stringify({ tag, title, body, column_index, bg_color, universe_id: uid }),
     })
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
       throw new Error(err.detail || 'Failed to update widget')
     }
     await load({ silent: true })
+  }
+
+  const handleWidgetColorChange = async (widget, bg_color) => {
+    setWidgets((prev) =>
+      prev.map((w) => (w.tag === widget.tag ? { ...w, bg_color } : w)),
+    )
+    try {
+      const res = await fetch(`/api/dashboard/widgets/${encodeURIComponent(widget.tag)}/color`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ universe_id: uid, bg_color }),
+      })
+      if (!res.ok) throw new Error('Failed to update widget color')
+      const updated = await res.json()
+      setWidgets((prev) => prev.map((w) => (w.tag === widget.tag ? updated : w)))
+    } catch {
+      await load({ silent: true })
+    }
   }
 
   const handleDelete = async (widget) => {
@@ -766,6 +916,24 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
       throw new Error(err.detail || 'Failed to add markdown link')
     }
     await load({ silent: true })
+  }
+
+  const handleLinkColorChange = async (link, bg_color) => {
+    setMarkdownLinks((prev) =>
+      prev.map((l) => (l.id === link.id ? { ...l, bg_color } : l)),
+    )
+    try {
+      const res = await fetch(`/api/dashboard/markdown-links/${link.id}/color`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ universe_id: uid, bg_color }),
+      })
+      if (!res.ok) throw new Error('Failed to update link color')
+      const updated = await res.json()
+      setMarkdownLinks((prev) => prev.map((l) => (l.id === link.id ? updated : l)))
+    } catch {
+      await load({ silent: true })
+    }
   }
 
   const handleDeleteLink = async (link) => {
@@ -830,6 +998,7 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
                     universeId={universeId}
                     onRefreshWidget={refreshWidgetByTag}
                     onEdit={(w) => setEditor({ mode: 'edit', widget: w })}
+                    onColorChange={handleWidgetColorChange}
                     onDelete={handleDelete}
                     isDragging={draggingKey === itemKey(item)}
                     dropEdge={dropTarget?.key === itemKey(item) ? dropTarget.edge : null}
@@ -845,6 +1014,7 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
                     isDragging={draggingKey === itemKey(item)}
                     dropEdge={dropTarget?.key === itemKey(item) ? dropTarget.edge : null}
                     onOpen={handleOpenLink}
+                    onColorChange={handleLinkColorChange}
                     onDelete={handleDeleteLink}
                     onDragStart={setDraggingKey}
                     onDragEnd={clearDragState}

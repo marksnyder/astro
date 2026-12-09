@@ -32,7 +32,9 @@ from src.dashboard import (
     move_dashboard_widget,
     reorder_dashboard_items,
     reorder_dashboard_widgets,
+    update_dashboard_markdown_link_color,
     update_dashboard_widget,
+    update_dashboard_widget_color,
     upsert_dashboard_widget,
     widget_to_dict,
 )
@@ -2059,12 +2061,19 @@ class DashboardWidgetRequest(BaseModel):
     body: str = ""
     column_index: int = 0
     sort_order: int | None = None
+    bg_color: str | None = None
     universe_id: int = 1
 
 
 class DashboardWidgetUpdateRequest(BaseModel):
     title: str = ""
     body: str = ""
+    bg_color: str | None = None
+
+
+class DashboardColorUpdateRequest(BaseModel):
+    universe_id: int = 1
+    bg_color: str | None = None
 
 
 class DashboardWidgetMoveRequest(BaseModel):
@@ -2087,6 +2096,7 @@ class DashboardMarkdownLinkRequest(BaseModel):
     category_id: int | None = None
     column_index: int = 0
     sort_order: int | None = None
+    bg_color: str | None = None
 
 
 class DashboardMarkdownLinkMoveRequest(BaseModel):
@@ -2115,6 +2125,7 @@ def api_create_dashboard_widget(req: DashboardWidgetRequest):
             body=req.body,
             column_index=req.column_index,
             sort_order=req.sort_order,
+            bg_color=req.bg_color,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -2124,7 +2135,7 @@ def api_create_dashboard_widget(req: DashboardWidgetRequest):
 @app.put("/api/dashboard/widgets/{tag}")
 def api_upsert_dashboard_widget(tag: str, req: DashboardWidgetRequest):
     try:
-        w = upsert_dashboard_widget(
+        kwargs = dict(
             universe_id=req.universe_id,
             tag=tag,
             title=req.title,
@@ -2132,6 +2143,9 @@ def api_upsert_dashboard_widget(tag: str, req: DashboardWidgetRequest):
             column_index=req.column_index,
             sort_order=req.sort_order,
         )
+        if "bg_color" in req.model_fields_set:
+            kwargs["bg_color"] = req.bg_color
+        w = upsert_dashboard_widget(**kwargs)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return widget_to_dict(w)
@@ -2139,7 +2153,18 @@ def api_upsert_dashboard_widget(tag: str, req: DashboardWidgetRequest):
 
 @app.patch("/api/dashboard/widgets/{tag}")
 def api_update_dashboard_widget(tag: str, req: DashboardWidgetUpdateRequest, universe_id: int = 1):
-    w = update_dashboard_widget(universe_id, tag, req.title, req.body)
+    kwargs = {}
+    if "bg_color" in req.model_fields_set:
+        kwargs["bg_color"] = req.bg_color
+    w = update_dashboard_widget(universe_id, tag, req.title, req.body, **kwargs)
+    if not w:
+        raise HTTPException(status_code=404, detail="Widget not found")
+    return widget_to_dict(w)
+
+
+@app.patch("/api/dashboard/widgets/{tag}/color")
+def api_update_dashboard_widget_color(tag: str, req: DashboardColorUpdateRequest):
+    w = update_dashboard_widget_color(req.universe_id, tag, req.bg_color)
     if not w:
         raise HTTPException(status_code=404, detail="Widget not found")
     return widget_to_dict(w)
@@ -2205,9 +2230,18 @@ def api_create_dashboard_markdown_link(req: DashboardMarkdownLinkRequest):
             markdown_id=markdown_id,
             column_index=req.column_index,
             sort_order=req.sort_order,
+            bg_color=req.bg_color,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    return markdown_link_to_dict(link)
+
+
+@app.patch("/api/dashboard/markdown-links/{link_id}/color")
+def api_update_dashboard_markdown_link_color(link_id: int, req: DashboardColorUpdateRequest):
+    link = update_dashboard_markdown_link_color(req.universe_id, link_id, req.bg_color)
+    if not link:
+        raise HTTPException(status_code=404, detail="Markdown link not found")
     return markdown_link_to_dict(link)
 
 

@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 from src.markdowns import _get_conn, _now, get_markdown
 
 MAX_COLUMNS = 4
+_UNSET = object()
 
 
 @dataclass
@@ -20,6 +21,7 @@ class DashboardWidget:
     sort_order: int
     created_at: str
     updated_at: str
+    bg_color: str | None = None
 
 
 @dataclass
@@ -32,9 +34,11 @@ class DashboardMarkdownLink:
     sort_order: int
     created_at: str
     updated_at: str
+    bg_color: str | None = None
 
 
 def _row_to_widget(row) -> DashboardWidget:
+    keys = row.keys()
     return DashboardWidget(
         id=row["id"],
         universe_id=row["universe_id"],
@@ -45,10 +49,12 @@ def _row_to_widget(row) -> DashboardWidget:
         sort_order=int(row["sort_order"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        bg_color=row["bg_color"] if "bg_color" in keys else None,
     )
 
 
 def _row_to_markdown_link(row) -> DashboardMarkdownLink:
+    keys = row.keys()
     return DashboardMarkdownLink(
         id=row["id"],
         universe_id=row["universe_id"],
@@ -58,6 +64,7 @@ def _row_to_markdown_link(row) -> DashboardMarkdownLink:
         sort_order=int(row["sort_order"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        bg_color=row["bg_color"] if "bg_color" in keys else None,
     )
 
 
@@ -80,6 +87,15 @@ def _normalize_tag(tag: str) -> str:
     clean = (tag or "").strip()
     if not clean:
         raise ValueError("tag is required")
+    return clean
+
+
+def _normalize_bg_color(bg_color: str | None) -> str | None:
+    if bg_color is None:
+        return None
+    clean = str(bg_color).strip().lower()
+    if not clean or clean == "default":
+        return None
     return clean
 
 
@@ -131,9 +147,11 @@ def create_dashboard_widget(
     body: str = "",
     column_index: int = 0,
     sort_order: int | None = None,
+    bg_color: str | None = None,
 ) -> DashboardWidget:
     clean_tag = _normalize_tag(tag)
     col = _normalize_column(column_index)
+    color = _normalize_bg_color(bg_color)
     now = _now()
     conn = _get_conn()
     existing = conn.execute(
@@ -148,10 +166,10 @@ def create_dashboard_widget(
     conn.execute(
         """
         INSERT INTO dashboard_widgets (
-            universe_id, tag, title, body, column_index, sort_order, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            universe_id, tag, title, body, column_index, sort_order, bg_color, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (universe_id, clean_tag, title or "", body or "", col, int(order), now, now),
+        (universe_id, clean_tag, title or "", body or "", col, int(order), color, now, now),
     )
     conn.commit()
     conn.close()
@@ -168,6 +186,7 @@ def upsert_dashboard_widget(
     body: str = "",
     column_index: int | None = None,
     sort_order: int | None = None,
+    bg_color: str | None = _UNSET,
 ) -> DashboardWidget:
     clean_tag = _normalize_tag(tag)
     existing = get_dashboard_widget(universe_id, clean_tag)
@@ -180,19 +199,21 @@ def upsert_dashboard_widget(
             body=body,
             column_index=col,
             sort_order=sort_order,
+            bg_color=None if bg_color is _UNSET else bg_color,
         )
 
     now = _now()
     col = existing.column_index if column_index is None else _normalize_column(column_index)
     order = existing.sort_order if sort_order is None else int(sort_order)
+    color = existing.bg_color if bg_color is _UNSET else _normalize_bg_color(bg_color)
     conn = _get_conn()
     conn.execute(
         """
         UPDATE dashboard_widgets
-        SET title = ?, body = ?, column_index = ?, sort_order = ?, updated_at = ?
+        SET title = ?, body = ?, column_index = ?, sort_order = ?, bg_color = ?, updated_at = ?
         WHERE universe_id = ? AND tag = ?
         """,
-        (title or "", body or "", col, order, now, universe_id, clean_tag),
+        (title or "", body or "", col, order, color, now, universe_id, clean_tag),
     )
     conn.commit()
     conn.close()
@@ -207,17 +228,53 @@ def update_dashboard_widget(
     tag: str,
     title: str,
     body: str,
+    bg_color: str | None = _UNSET,
 ) -> DashboardWidget | None:
     clean_tag = _normalize_tag(tag)
+    now = _now()
+    conn = _get_conn()
+    if bg_color is _UNSET:
+        cur = conn.execute(
+            """
+            UPDATE dashboard_widgets
+            SET title = ?, body = ?, updated_at = ?
+            WHERE universe_id = ? AND tag = ?
+            """,
+            (title or "", body or "", now, universe_id, clean_tag),
+        )
+    else:
+        color = _normalize_bg_color(bg_color)
+        cur = conn.execute(
+            """
+            UPDATE dashboard_widgets
+            SET title = ?, body = ?, bg_color = ?, updated_at = ?
+            WHERE universe_id = ? AND tag = ?
+            """,
+            (title or "", body or "", color, now, universe_id, clean_tag),
+        )
+    conn.commit()
+    conn.close()
+    if cur.rowcount == 0:
+        return None
+    return get_dashboard_widget(universe_id, clean_tag)
+
+
+def update_dashboard_widget_color(
+    universe_id: int,
+    tag: str,
+    bg_color: str | None,
+) -> DashboardWidget | None:
+    clean_tag = _normalize_tag(tag)
+    color = _normalize_bg_color(bg_color)
     now = _now()
     conn = _get_conn()
     cur = conn.execute(
         """
         UPDATE dashboard_widgets
-        SET title = ?, body = ?, updated_at = ?
+        SET bg_color = ?, updated_at = ?
         WHERE universe_id = ? AND tag = ?
         """,
-        (title or "", body or "", now, universe_id, clean_tag),
+        (color, now, universe_id, clean_tag),
     )
     conn.commit()
     conn.close()
@@ -304,6 +361,7 @@ def list_dashboard_markdown_links(universe_id: int) -> list[DashboardMarkdownLin
             COALESCE(NULLIF(m.title, ''), 'Untitled') AS title,
             dml.column_index,
             dml.sort_order,
+            dml.bg_color,
             dml.created_at,
             dml.updated_at
         FROM dashboard_markdown_links dml
@@ -331,6 +389,7 @@ def get_dashboard_markdown_link(
             COALESCE(NULLIF(m.title, ''), 'Untitled') AS title,
             dml.column_index,
             dml.sort_order,
+            dml.bg_color,
             dml.created_at,
             dml.updated_at
         FROM dashboard_markdown_links dml
@@ -348,6 +407,7 @@ def create_dashboard_markdown_link(
     markdown_id: int,
     column_index: int = 0,
     sort_order: int | None = None,
+    bg_color: str | None = None,
 ) -> DashboardMarkdownLink:
     md = get_markdown(int(markdown_id))
     if not md:
@@ -356,6 +416,7 @@ def create_dashboard_markdown_link(
         raise ValueError("Markdown does not belong to this universe")
 
     col = _normalize_column(column_index)
+    color = _normalize_bg_color(bg_color)
     now = _now()
     conn = _get_conn()
     existing = conn.execute(
@@ -370,10 +431,10 @@ def create_dashboard_markdown_link(
     cur = conn.execute(
         """
         INSERT INTO dashboard_markdown_links (
-            universe_id, markdown_id, column_index, sort_order, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?)
+            universe_id, markdown_id, column_index, sort_order, bg_color, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
-        (universe_id, int(markdown_id), col, int(order), now, now),
+        (universe_id, int(markdown_id), col, int(order), color, now, now),
     )
     link_id = cur.lastrowid
     conn.commit()
@@ -382,6 +443,29 @@ def create_dashboard_markdown_link(
     if not link:
         raise RuntimeError("Failed to create dashboard markdown link")
     return link
+
+
+def update_dashboard_markdown_link_color(
+    universe_id: int,
+    link_id: int,
+    bg_color: str | None,
+) -> DashboardMarkdownLink | None:
+    color = _normalize_bg_color(bg_color)
+    now = _now()
+    conn = _get_conn()
+    cur = conn.execute(
+        """
+        UPDATE dashboard_markdown_links
+        SET bg_color = ?, updated_at = ?
+        WHERE universe_id = ? AND id = ?
+        """,
+        (color, now, universe_id, link_id),
+    )
+    conn.commit()
+    conn.close()
+    if cur.rowcount == 0:
+        return None
+    return get_dashboard_markdown_link(universe_id, link_id)
 
 
 def move_dashboard_markdown_link(
