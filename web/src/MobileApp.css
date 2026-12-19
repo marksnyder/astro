@@ -2091,10 +2091,16 @@ html.m-mobile-shell #root {
   display: none;
 }
 
-.m-dashboard-shell .dashboard-column {
+.m-dashboard-shell .dashboard-column-wrap {
   flex: 0 0 calc(100% - 24px);
   scroll-snap-align: start;
   scroll-snap-stop: always;
+  min-height: 0;
+  align-self: stretch;
+}
+
+.m-dashboard-shell .dashboard-column {
+  flex: 1;
   overflow-y: auto;
   min-height: 0;
   align-self: stretch;

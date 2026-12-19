@@ -532,11 +532,88 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
-  padding: 8px 20px 20px;
+  padding: 14px 20px 20px;
   overflow: hidden;
 }
 
+.dashboard-column-wrap {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dashboard-column-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 0 2px;
+}
+
+.dashboard-col-action-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.dashboard-col-action-btn--widget:hover,
+.dashboard-col-action-btn--widget:focus-visible {
+  background: rgba(55, 148, 255, 0.16);
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+}
+
+.dashboard-col-action-btn--markdown:hover,
+.dashboard-col-action-btn--markdown:focus-visible {
+  background: rgba(143, 106, 212, 0.16);
+  border-color: #9e7ce0;
+  color: #c5b0f5;
+  outline: none;
+}
+
+.dashboard-col-action-btn[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(20, 20, 22, 0.96);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+  z-index: 30;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.dashboard-col-action-btn[data-tooltip]:hover::after,
+.dashboard-col-action-btn[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 .dashboard-column {
+  flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;

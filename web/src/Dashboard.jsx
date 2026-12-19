@@ -673,8 +673,8 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
   const [widgets, setWidgets] = useState([])
   const [markdownLinks, setMarkdownLinks] = useState([])
   const [loading, setLoading] = useState(true)
-  const [editor, setEditor] = useState(null) // widget editor
-  const [linkEditor, setLinkEditor] = useState(false)
+  const [editor, setEditor] = useState(null) // { mode: 'create', columnIndex } | { mode: 'edit', widget }
+  const [linkEditor, setLinkEditor] = useState(null) // { columnIndex } | null
   const [draggingKey, setDraggingKey] = useState(null)
   const [dropTarget, setDropTarget] = useState(null) // { key, edge } | { column } | null
 
@@ -959,71 +959,92 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
 
   return (
     <div className={`dashboard-panel ${variant === 'mobile' ? 'dashboard-panel--mobile' : ''}`}>
-      <div className="dashboard-header">
-        <button type="button" className="dashboard-btn primary" onClick={() => setEditor({ mode: 'create' })}>
-          + Add widget
-        </button>
-        <button type="button" className="dashboard-btn secondary" onClick={() => setLinkEditor(true)}>
-          + Add markdown link
-        </button>
-      </div>
-
       {loading ? (
         <div className="dashboard-loading">Loading dashboard…</div>
       ) : (
         <>
         <div className="dashboard-grid">
           {COLUMNS.map((columnIndex) => (
-            <section
-              key={columnIndex}
-              className={`dashboard-column ${dropTarget?.column === columnIndex ? 'drop-target' : ''}`}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDropTarget({ column: columnIndex })
-              }}
-              onDragLeave={(e) => {
-                if (e.currentTarget.contains(e.relatedTarget)) return
-                setDropTarget((prev) => (prev?.column === columnIndex ? null : prev))
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                applyDrop(null, columnIndex)
-              }}
-            >
-              {columns[columnIndex].map((item) => (
-                item.type === 'widget' ? (
-                  <DashboardWidgetCard
-                    key={itemKey(item)}
-                    widget={item}
-                    universeId={universeId}
-                    onRefreshWidget={refreshWidgetByTag}
-                    onEdit={(w) => setEditor({ mode: 'edit', widget: w })}
-                    onColorChange={handleWidgetColorChange}
-                    onDelete={handleDelete}
-                    isDragging={draggingKey === itemKey(item)}
-                    dropEdge={dropTarget?.key === itemKey(item) ? dropTarget.edge : null}
-                    onDragStart={setDraggingKey}
-                    onDragEnd={clearDragState}
-                    onDragOver={(key, edge) => setDropTarget({ key, edge })}
-                    onDrop={(targetKey, edge) => applyDrop(targetKey, columnIndex, edge)}
-                  />
-                ) : (
-                  <DashboardMarkdownLinkCard
-                    key={itemKey(item)}
-                    link={item}
-                    isDragging={draggingKey === itemKey(item)}
-                    dropEdge={dropTarget?.key === itemKey(item) ? dropTarget.edge : null}
-                    onOpen={handleOpenLink}
-                    onColorChange={handleLinkColorChange}
-                    onDelete={handleDeleteLink}
-                    onDragStart={setDraggingKey}
-                    onDragEnd={clearDragState}
-                    onDragOver={(key, edge) => setDropTarget({ key, edge })}
-                    onDrop={(targetKey, edge) => applyDrop(targetKey, columnIndex, edge)}
-                  />
-                )
-              ))}
-            </section>
+            <div key={columnIndex} className="dashboard-column-wrap">
+              <div className="dashboard-column-header">
+                <button
+                  type="button"
+                  className="dashboard-col-action-btn dashboard-col-action-btn--widget"
+                  aria-label={`Add widget to Column ${columnIndex + 1}`}
+                  data-tooltip={`Add widget (Column ${columnIndex + 1})`}
+                  onClick={() => setEditor({ mode: 'create', columnIndex })}
+                >
+                  <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="2.5" y="2.5" width="6" height="6" rx="1.2" />
+                    <rect x="11.5" y="2.5" width="6" height="6" rx="1.2" />
+                    <rect x="2.5" y="11.5" width="6" height="6" rx="1.2" />
+                    <path d="M14.5 11.75v5.5M11.75 14.5h5.5" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="dashboard-col-action-btn dashboard-col-action-btn--markdown"
+                  aria-label={`Add markdown link to Column ${columnIndex + 1}`}
+                  data-tooltip={`Add markdown link (Column ${columnIndex + 1})`}
+                  onClick={() => setLinkEditor({ columnIndex })}
+                >
+                  <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M5 2.5h6.5L15.5 6.5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1Z" />
+                    <path d="M11.5 2.5v4h4" />
+                    <path d="M7 10.5h6M7 13.75h4" />
+                  </svg>
+                </button>
+              </div>
+              <section
+                className={`dashboard-column ${dropTarget?.column === columnIndex ? 'drop-target' : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDropTarget({ column: columnIndex })
+                }}
+                onDragLeave={(e) => {
+                  if (e.currentTarget.contains(e.relatedTarget)) return
+                  setDropTarget((prev) => (prev?.column === columnIndex ? null : prev))
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  applyDrop(null, columnIndex)
+                }}
+              >
+                {columns[columnIndex].map((item) => (
+                  item.type === 'widget' ? (
+                    <DashboardWidgetCard
+                      key={itemKey(item)}
+                      widget={item}
+                      universeId={universeId}
+                      onRefreshWidget={refreshWidgetByTag}
+                      onEdit={(w) => setEditor({ mode: 'edit', widget: w })}
+                      onColorChange={handleWidgetColorChange}
+                      onDelete={handleDelete}
+                      isDragging={draggingKey === itemKey(item)}
+                      dropEdge={dropTarget?.key === itemKey(item) ? dropTarget.edge : null}
+                      onDragStart={setDraggingKey}
+                      onDragEnd={clearDragState}
+                      onDragOver={(key, edge) => setDropTarget({ key, edge })}
+                      onDrop={(targetKey, edge) => applyDrop(targetKey, columnIndex, edge)}
+                    />
+                  ) : (
+                    <DashboardMarkdownLinkCard
+                      key={itemKey(item)}
+                      link={item}
+                      isDragging={draggingKey === itemKey(item)}
+                      dropEdge={dropTarget?.key === itemKey(item) ? dropTarget.edge : null}
+                      onOpen={handleOpenLink}
+                      onColorChange={handleLinkColorChange}
+                      onDelete={handleDeleteLink}
+                      onDragStart={setDraggingKey}
+                      onDragEnd={clearDragState}
+                      onDragOver={(key, edge) => setDropTarget({ key, edge })}
+                      onDrop={(targetKey, edge) => applyDrop(targetKey, columnIndex, edge)}
+                    />
+                  )
+                ))}
+              </section>
+            </div>
           ))}
         </div>
         {variant === 'mobile' && (
@@ -1035,7 +1056,7 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
       {editor && (
         <WidgetEditorModal
           mode={editor.mode}
-          initial={editor.widget}
+          initial={editor.mode === 'create' ? { column_index: editor.columnIndex } : editor.widget}
           onClose={() => setEditor(null)}
           onSave={editor.mode === 'create' ? handleCreate : (payload) => handleUpdate({ ...payload, tag: editor.widget.tag })}
         />
@@ -1045,7 +1066,8 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
         <MarkdownLinkModal
           universeId={uid}
           categories={categories}
-          onClose={() => setLinkEditor(false)}
+          initialColumn={linkEditor.columnIndex}
+          onClose={() => setLinkEditor(null)}
           onSave={handleCreateLink}
         />
       )}
