@@ -4,6 +4,7 @@ import {
   findCategoryInTree,
   ITEM_CARD_W,
 } from './buildCategoryLayout'
+import { enableHoverReading } from './hoverReading'
 import './categoryCanvas.css'
 
 const MIN_ZOOM = 0.2
@@ -207,6 +208,10 @@ export default function CategoryCanvas({
   const panState = useRef(null)
   const categoryDrag = useRef(null)
   const viewRef = useRef(view)
+  const hoverEnabled = contentType === 'universe' && items.length > 0
+  useEffect(() => {
+    if (hoverEnabled && viewportRef.current) return enableHoverReading(viewportRef.current, zoom)
+  }, [hoverEnabled, zoom, pan.x, pan.y])
 
   const applyView = useCallback((nextView) => {
     viewRef.current = nextView

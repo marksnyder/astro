@@ -15,6 +15,25 @@
 .ue-panel nav { overflow: auto; padding: 6px; }
 .chat-container:has(> .universe-canvas) { max-width:none; }
 .universe-canvas .city-center-logo { display:none; }
+.universe-canvas .city-world > .city-district {
+  pointer-events: auto;
+  transform-origin: top left;
+  transition: transform 150ms ease-out;
+}
+.universe-canvas .city-world > .city-district[data-reading] {
+  z-index: 10;
+  transform: var(--reading-transform);
+}
+.universe-canvas [data-reading]::before {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  background: var(--bg-secondary, #181b22);
+  box-shadow: 0 12px 36px #0009;
+}
+@media (prefers-reduced-motion: reduce) {
+  .universe-canvas .city-world > .city-district { transition: none; }
+}
 .universe-canvas { display:flex; flex-direction:column; flex:1; min-height:0; width:100%; position:relative; }
 .canvas-tools { display:flex; gap:8px; padding:6px 10px; align-items:center; font-size:13px; flex-wrap:wrap; }
 .canvas-tools input, .canvas-tools button { font:inherit; background:var(--bg-secondary); border:1px solid var(--border); border-radius:5px; padding:5px 10px; color:var(--text-primary); }

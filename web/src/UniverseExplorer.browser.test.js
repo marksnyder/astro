@@ -51,6 +51,35 @@ async function mount(t, canvas = false) {
   return page
 }
 
+test('hover magnifies a container without changing the overview or drag scale', {skip:!chromium}, async t => {
+  const page = await mount(t,true)
+  for (let i=0; i<6; i++) await page.getByLabel('Zoom out').click()
+  const card = page.locator('.city-district').first()
+  const view = () => page.locator('.city-world').evaluate(el => el.style.transform)
+  const overview = await view()
+  const before = await card.boundingBox()
+  const x = before.x + 10, y = before.y + 8
+  await page.mouse.move(x,y)
+  await page.waitForFunction(w => document.querySelector('.city-district').getBoundingClientRect().width > w*2.4, before.width)
+  assert.equal(await view(),overview)
+  await page.mouse.move(1,1)
+  await page.waitForFunction(w => Math.abs(document.querySelector('.city-district').getBoundingClientRect().width-w)<0.1, before.width)
+  assert.deepEqual(await card.boundingBox(),before)
+  await page.mouse.move(x,y)
+  await page.waitForFunction(w => document.querySelector('.city-district').getBoundingClientRect().width > w*2.4, before.width)
+  await page.mouse.down()
+  const start = await card.boundingBox()
+  await page.mouse.move(x+50,y+35)
+  const moved = await card.boundingBox()
+  assert.ok(Math.abs(moved.x-start.x-50)<1 && Math.abs(moved.y-start.y-35)<1)
+  await page.mouse.up()
+  await page.mouse.move(1,1)
+  await page.waitForFunction(w => Math.abs(document.querySelector('.city-district').getBoundingClientRect().width-w)<0.1, before.width)
+  const end = await card.boundingBox()
+  assert.ok(Math.abs(end.x-before.x-50)<1 && Math.abs(end.y-before.y-35)<1)
+  assert.equal(await view(),overview)
+})
+
 test('drag from empty header space tracks the pointer before release at different scales', {skip:!chromium}, async t => {
   const page = await mount(t,true)
   await page.getByText('+ Widget').click({trial:true})
