@@ -3,7 +3,7 @@ import { editors, itemKey, loadWorkspace, openTab, restore, snapshot } from './w
 
 export default function useDesk(uid, home, setQuickView) {
   const [saved] = useState(() => loadWorkspace(uid))
-  const [tabs, setTabs] = useState([home])
+  const [tabs, setTabs] = useState([home, { id:'canvas', type:'canvas', title:'Canvas', closable:false }])
   const [activeTabId, setActiveTabId] = useState(home.id)
   const [items, setItems] = useState([])
   const [ready, setReady] = useState(false)

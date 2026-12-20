@@ -1,5 +1,4 @@
 .app-body > .ue-panel { position:relative; z-index:3 }
-.ue-shelf { max-height:32vh; overflow:auto }
 .desk-bar input { background:var(--bg-primary); border:1px solid var(--border); border-radius:4px; color:inherit; padding:4px }
 .desk-tools { display:flex; gap:3px }
 .desk-tools .rail-tab { width:28px; height:28px; padding:0; margin:0 }

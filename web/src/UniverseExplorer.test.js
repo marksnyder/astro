@@ -24,8 +24,9 @@ test('Explorer nests mixed types under collapsible categories with separate loos
   assert.match(html, /Collapse Explorer/)
 })
 
-test('HomeShelf resolves favorites and recent by typed key, sorts only dated items newest first', async () => {
-  const html = await render('HomeShelf', props)
+test('UniverseCanvas resolves favorites and recent by typed key, sorts only dated items newest first', async () => {
+  const html = await render('UniverseCanvas', props)
   assert.match(html, /Favorites.*Remove Alpha from favorites.*Recent.*Zulu.*Modified.*Zulu.*Alpha/is)
-  assert.doesNotMatch(html, /Loose/)
+  assert.match(html, /Parent.*Child.*Zulu.*Alpha.*Uncategorized.*Loose/s)
+  assert.match(html, /city-landmark|city-district-landmark/)
 })

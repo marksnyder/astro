@@ -3,7 +3,7 @@ import './App.css'
 import './desk.css'
 import useDesk from './useDesk'
 import { itemKey } from './workspace'
-import { UniverseExplorer, HomeShelf } from './UniverseExplorer'
+import { UniverseExplorer, UniverseCanvas } from './UniverseExplorer'
 import { WorkspaceLinksProvider, RelatedLinks } from './WorkspaceLinks'
 import MarkdownsPanel, { MarkdownEditorView } from './MarkdownsPanel'
 import ArchivePanel from './ArchivePanel'
@@ -2157,7 +2157,7 @@ function Workbench({currentUniverseId, universes, switchUniverse, fetchUniverses
   }, [])
 
   const closeTab = useCallback((tabId) => {
-    if (tabId === 'dashboard') return
+    if (tabId === 'dashboard' || tabId === 'canvas') return
     setTabs((prevTabs) => {
       const idx = prevTabs.findIndex((t) => t.id === tabId)
       if (idx === -1) return prevTabs
@@ -2279,6 +2279,7 @@ function Workbench({currentUniverseId, universes, switchUniverse, fetchUniverses
   const starred = active && favorites.includes(itemKey(active))
   const commands = [
     {label:'Go to Dashboard', run:goHome},
+    {label:'Go to Canvas', run:() => switchToTab('canvas')},
     ...['markdown','document','link','table','diagram','script'].map(type => ({label:`New ${type}`, run:() => onCreate(type)})),
     ...universes.map(u => ({label:`Switch Universe: ${u.name}`, run:() => switchUniverse(u.id)})),
     {label:'Manage categories', run:() => onBrowse('categories')},
@@ -2585,15 +2586,15 @@ function Workbench({currentUniverseId, universes, switchUniverse, fetchUniverses
               />
             </div>
           ))}
-          {activeTab?.type === 'dashboard' ? (
-            <><HomeShelf {...explorerProps} />
+          {activeTab?.type === 'canvas' ? (
+            <UniverseCanvas key={currentUniverseId} {...explorerProps} />
+          ) : activeTab?.type === 'dashboard' ? (
             <Dashboard
               key={currentUniverseId ?? 'none'}
               universeId={currentUniverseId}
               categories={categories}
               onOpenMarkdown={openMarkdownTab}
             />
-            </>
           ) : activeTab?.type === 'diagram' && activeTab.data ? (
             <DiagramEditorView
               key={activeTab.id}

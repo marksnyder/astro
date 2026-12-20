@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatCategoryHierarchyLabel, getCategoryAncestorChain } from './categoryHierarchy'
 import { createItem } from './explorerCreate'
+import CategoryCanvas from './categoryCanvas/CategoryCanvas'
+import { CanvasItemRow, ActionIconButton } from './categoryCanvas/CanvasItemRow'
 import './UniverseExplorer.css'
 
 const keyOf = item => item && `${item.type}:${item.id}`
@@ -19,18 +21,53 @@ function Row({ item, active, onOpen, favorites, onFavorite }) {
   </div>
 }
 
-export function HomeShelf(props) {
+export function UniverseCanvas(props) {
   const index = new Map(props.items.map(item => [keyOf(item), item]))
   const resolve = keys => [...new Set(keys)].map(key => index.get(key)).filter(Boolean)
   const modified = props.items.filter(item => Number.isFinite(Date.parse(item.updated_at)))
     .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, 6)
-  const sections = { Favorites: resolve(props.favorites), Recent: resolve(props.recent).slice(0, 6), Modified: modified }
-  return <div className="ue-shelf">
-    {Object.entries(sections).map(([label, items]) => <section key={label}>
-      <h3>{label}</h3>
-      {items.map(item => <Row key={keyOf(item)} {...props} item={item} />)}
-      {!items.length && <p>Nothing here yet</p>}
-    </section>)}
+  const storage = `astro:canvas:positions:${props.universeId}`
+  const [positions, setPositions] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(storage)) || {} } catch { return {} }
+  })
+  const [generation, setGeneration] = useState(0)
+  const [query, setQuery] = useState('')
+  const sections = [
+    {id:'stars', name:'Favorites', emoji:'★', rows:resolve(props.favorites), hint:'Star an item to add it here'},
+    {id:'views', name:'Recently viewed', emoji:'◷', rows:resolve(props.recent).slice(0, 6), hint:'Open an item to see it here'},
+    {id:'changes', name:'Recently modified', emoji:'✎', rows:modified, hint:'No changes yet'},
+  ]
+  const rows = sections.flatMap(({id, rows, hint}) => rows.length
+    ? rows.map(item => ({group:id, item})) : [{group:id, hint}])
+  const stars = new Set(props.favorites)
+  function save(next) {
+    setPositions(next)
+    try { localStorage.setItem(storage, JSON.stringify(next)) } catch { /* Session only */ }
+  }
+  return <div className="universe-canvas">
+    <div className="canvas-tools">
+      <input type="search" placeholder="Highlight title or type" aria-label="Highlight on canvas" value={query} onChange={e => setQuery(e.target.value)} />
+      <button onClick={() => { save({}); setGeneration(n => n + 1) }}>Auto-arrange</button>
+    </div>
+    <div style={{position:'relative', flex:1}}>
+      <CategoryCanvas key={generation} universeId={props.universeId} contentType="universe"
+        categories={[...sections, ...props.categories]} items={[...rows, ...props.items.map(item => ({item}))]}
+        getCategoryId={row => row.group ?? row.item.category_id}
+        getItemId={row => `${row.group ?? 'content'}:${keyOf(row.item)}`}
+        getItemTitle={row => row.item?.title ?? row.hint}
+        getItemSearchText={row => row.item ? `${row.item.title} ${row.item.type}` : row.hint}
+        query={query} positionMap={positions} uncategorizedPos={positions.uncategorized}
+        onMoveCategory={(id,x,y) => save({...positions, [id]:{x,y}})}
+        renderItem={({node, ...style}) => {
+          const {item, hint} = node.item
+          if (!item) return <span key={node.id} className="canvas-hint">{hint}</span>
+          const starred = stars.has(keyOf(item))
+          return <CanvasItemRow key={node.id} {...style} node={{...node,item}} title={item.title}
+            subtitle={labels[item.type]} onOpen={props.onOpen}
+            actions={<ActionIconButton title={starred ? `Remove ${item.title} from favorites` : `Add ${item.title} to favorites`}
+              onClick={() => props.onFavorite(item)}>{starred ? '★' : '☆'}</ActionIconButton>} />
+        }} />
+    </div>
   </div>
 }
 

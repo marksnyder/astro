@@ -12,7 +12,7 @@ export const itemKey = item => `${item.type}:${item.id}`
 export const editors = ['markdown', 'script', 'table', 'diagram']
 
 export function snapshot(tabs, id) {
-  const result = { tabs: [], active: 'dashboard' }
+  const result = { tabs: [], active: id === 'canvas' ? 'canvas' : 'dashboard' }
   for (const t of tabs) {
     const itemId = t.data?.id ?? t.itemId
     if (!itemId || !editors.includes(t.type)) continue
@@ -26,7 +26,7 @@ export function snapshot(tabs, id) {
 export function restore(state, items) {
   const index = new Map(items.map(i => [itemKey(i), i]))
   const tabs = []
-  let active = 'dashboard'
+  let active = state.active === 'canvas' ? 'canvas' : 'dashboard'
   for (const key of new Set(Array.isArray(state.tabs) ? state.tabs : [])) {
     const item = index.get(key)
     if (!item || !editors.includes(item.type)) continue

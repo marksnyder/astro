@@ -42,7 +42,7 @@ Parent and child categories across markdowns, documents, tables, and links. Opti
 ### Desktop workspace
 The Explorer groups notes, documents, links, diagrams, tables and scripts by category. Filter by type for the full management view. Use **+ New** in a selected category, or **Ctrl/Cmd+K** to jump to an item, switch Universes or run a command (`>`). Click an editor item to preview it; double-click or choose **Keep open** to keep its tab. Links open externally and documents offer a viewer or download.
 
-The Dashboard shows favorites, recently opened and recently modified items above the existing widgets. Favorites, history, related-item shortcuts and workspace layout are local to this browser and Universe. Reopening a workspace loads saved items from the server, not a copy of unsaved drafts.
+Open **Canvas** beside Dashboard to arrange mixed-content categories, Favorites, Recently viewed and Recently modified. Drag group headers to move them, pan the background or zoom, and use Auto-arrange to clear custom positions. Dashboard is reserved for custom widgets. Favorites, history, related-item shortcuts and workspace layout are local to this browser and Universe. Reopening a workspace loads saved items from the server, not a copy of unsaved drafts.
 
 ### Vector Search API
 `GET /api/search` exposes semantic search for scripts and services you wrap around AI.

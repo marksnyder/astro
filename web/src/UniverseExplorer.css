@@ -13,18 +13,17 @@
 .ue-panel header, .ue-item { display: flex; align-items: center; gap: 6px; }
 .ue-panel header { padding: 6px; border-bottom: 1px solid var(--border); }
 .ue-panel nav { overflow: auto; padding: 6px; }
-.ue-shelf {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-  gap: 12px;
-  padding: 12px;
-  font-size: 13px;
-  flex: none;
-}
-.ue-shelf section { min-width: 0; padding: 8px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px; max-height: 220px; overflow: auto; }
-.ue-shelf h3 { font-size: 14px; margin: 4px 6px; }
+.chat-container:has(> .universe-canvas) { max-width:none; }
+.universe-canvas .city-center-logo { display:none; }
+.universe-canvas { display:flex; flex-direction:column; flex:1; min-height:0; width:100%; position:relative; }
+.canvas-tools { display:flex; gap:8px; padding:6px 10px; align-items:center; font-size:13px; flex-wrap:wrap; }
+.canvas-tools input, .canvas-tools button { font:inherit; background:var(--bg-secondary); border:1px solid var(--border); border-radius:5px; padding:5px 10px; color:var(--text-primary); }
+.canvas-tools button { cursor:pointer; }
+.universe-canvas .city-item-actions { position:static; visibility:visible; opacity:1; pointer-events:auto; background:none; border:none; box-shadow:none; padding:0; }
+.universe-canvas .city-tower-link { flex:1; min-width:0; }
+.canvas-hint { font-size:13px; padding:12px 20px; display:block; color:var(--text-primary); }
 .ue-row { display: flex; align-items: center; }
-.ue-panel button, .ue-shelf button {
+.ue-panel button {
   color: inherit;
   font: inherit;
   background: transparent;
@@ -34,7 +33,7 @@
   cursor: pointer;
   text-align: left;
 }
-.ue-panel button:hover, .ue-shelf button:hover { background: var(--bg-hover); }
+.ue-panel button:hover { background: var(--bg-hover); }
 .ue-panel button[aria-current], .ue-panel button[aria-pressed=true] { background: var(--bg-user); }
 .ue-indent { margin-left: 10px; border-left: 1px solid var(--border); padding-left: 3px; }
 .ue-folder, .ue-item { width: 100%; min-width: 0; }
