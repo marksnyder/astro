@@ -15,7 +15,12 @@ class Request(BaseModel, extra='forbid', strict=True):
     pass
 
 
+CanvasColor = Literal['default', 'slate', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink']
+
+
 class Upsert(Request):
+    bg_color: CanvasColor | None = None
+    create_only: bool = False
     action: Literal['upsert']
     tag: str = Field(pattern=r'^[a-zA-Z0-9][a-zA-Z0-9_-]*$')
     title: str | None = None
@@ -77,8 +82,12 @@ def _apply(state: dict, change: CanvasAction) -> None:
     if isinstance(change, Upsert):
         if tag in BUILTINS or tag == 'uncategorized' or tag.isdigit():
             raise ValueError('Reserved Canvas tag')
+        if change.create_only and tag in widgets:
+            raise ValueError('Canvas tag already in use')
         widget = widgets.setdefault(tag, dict(title='', body='', visible=True))
-        widget.update(change.model_dump(exclude={'action', 'tag'}, exclude_none=True))
+        widget.update(change.model_dump(exclude={'action', 'tag', 'create_only'}, exclude_none=True))
+        if change.bg_color == 'default':
+            widget.pop('bg_color', None)
     elif isinstance(change, Move):
         _check_key(tag, widgets)
         state['positions'][tag] = dict(x=change.x, y=change.y)

@@ -37,6 +37,13 @@ class CanvasTest(unittest.TestCase):
         self.assertEqual(len(self.client.get('/api/canvas?universe_id=1').json()['widgets']), 3)
         self.assertEqual(self.client.get(dashboard).json(), before)
 
+    def test_widget_palette(self):
+        self.post('upsert', tag='news', bg_color='blue', create_only=True)
+        for fields in (dict(bg_color='bad'), dict(create_only=True, body='duplicate')):
+            self.assertEqual(self.client.post(self.url, json=dict(action='upsert', tag='news', **fields)).status_code, 422)
+        self.assertEqual(self.post('upsert', tag='news', body='changed')['widgets'][-1]['bg_color'], 'blue')
+        self.assertIsNone(self.post('upsert', tag='news', bg_color='default')['widgets'][-1].get('bg_color'))
+
     def test_invalid_custom_tags(self):
         for tag in ('', ' ', '123', 'uncategorized', 'stars', 'views', 'changes', ' bad'):
             with self.subTest(tag=tag):
@@ -113,12 +120,13 @@ class CanvasTest(unittest.TestCase):
                     return result.data
 
                 tag = 'widget-MCP'
-                await call('upsert_canvas_widget', tag=tag, body='hello')
+                await call('upsert_canvas_widget', tag=tag, body='hello', bg_color='red')
                 await call('upsert_canvas_widget', tag=tag, title='Test')
                 await call('set_canvas_widget_visibility', tag=tag, visible=False)
                 await call('import_canvas_positions', positions={tag: dict(x=4, y=5)})
                 state = await call('list_canvas_widgets')
                 self.assertEqual(state, self.client.get(self.url).json())
+                self.assertEqual(state['widgets'][-1]['bg_color'], 'red')
                 self.assertFalse(state['widgets'][-1]['visible'])
                 self.assertEqual(state['positions'][tag]['x'], 4)
                 other = await call('list_canvas_widgets', universe_id=1)

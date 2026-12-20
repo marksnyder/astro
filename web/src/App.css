@@ -757,55 +757,55 @@
 }
 
 /* Dashboard card background color palette (VS Code Dark+ tuned) */
-.dashboard-widget[data-bg-color="slate"],
+:is(.dashboard-widget, .city-district-platform)[data-bg-color="slate"],
 .dashboard-markdown-link[data-bg-color="slate"] {
   background: rgba(90, 98, 112, 0.28);
   border-color: rgba(130, 140, 158, 0.42);
 }
 
-.dashboard-widget[data-bg-color="red"],
+:is(.dashboard-widget, .city-district-platform)[data-bg-color="red"],
 .dashboard-markdown-link[data-bg-color="red"] {
   background: rgba(168, 52, 60, 0.26);
   border-color: rgba(201, 74, 82, 0.45);
 }
 
-.dashboard-widget[data-bg-color="orange"],
+:is(.dashboard-widget, .city-district-platform)[data-bg-color="orange"],
 .dashboard-markdown-link[data-bg-color="orange"] {
   background: rgba(180, 92, 36, 0.26);
   border-color: rgba(217, 119, 54, 0.45);
 }
 
-.dashboard-widget[data-bg-color="yellow"],
+:is(.dashboard-widget, .city-district-platform)[data-bg-color="yellow"],
 .dashboard-markdown-link[data-bg-color="yellow"] {
   background: rgba(176, 142, 36, 0.24);
   border-color: rgba(212, 177, 59, 0.45);
 }
 
-.dashboard-widget[data-bg-color="green"],
+:is(.dashboard-widget, .city-district-platform)[data-bg-color="green"],
 .dashboard-markdown-link[data-bg-color="green"] {
   background: rgba(46, 128, 78, 0.26);
   border-color: rgba(63, 163, 104, 0.45);
 }
 
-.dashboard-widget[data-bg-color="teal"],
+:is(.dashboard-widget, .city-district-platform)[data-bg-color="teal"],
 .dashboard-markdown-link[data-bg-color="teal"] {
   background: rgba(38, 128, 140, 0.26);
   border-color: rgba(56, 163, 176, 0.45);
 }
 
-.dashboard-widget[data-bg-color="blue"],
+:is(.dashboard-widget, .city-district-platform)[data-bg-color="blue"],
 .dashboard-markdown-link[data-bg-color="blue"] {
   background: rgba(42, 106, 180, 0.28);
   border-color: rgba(55, 148, 255, 0.48);
 }
 
-.dashboard-widget[data-bg-color="purple"],
+:is(.dashboard-widget, .city-district-platform)[data-bg-color="purple"],
 .dashboard-markdown-link[data-bg-color="purple"] {
   background: rgba(114, 78, 176, 0.28);
   border-color: rgba(143, 106, 212, 0.45);
 }
 
-.dashboard-widget[data-bg-color="pink"],
+:is(.dashboard-widget, .city-district-platform)[data-bg-color="pink"],
 .dashboard-markdown-link[data-bg-color="pink"] {
   background: rgba(168, 66, 126, 0.26);
   border-color: rgba(204, 90, 156, 0.45);

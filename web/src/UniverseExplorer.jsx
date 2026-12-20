@@ -3,7 +3,7 @@ import { formatCategoryHierarchyLabel, getCategoryAncestorChain } from './catego
 import { createItem } from './explorerCreate'
 import CategoryCanvas from './categoryCanvas/CategoryCanvas'
 import { CanvasItemRow, ActionIconButton } from './categoryCanvas/CanvasItemRow'
-import {LinkedMarkdown} from './WorkspaceLinks'
+import {WidgetMarkdown} from './Dashboard'
 import CanvasWidgetEditor from './CanvasWidgetEditor'
 import useCanvasWidgets from './useCanvasWidgets'
 import './UniverseExplorer.css'
@@ -47,8 +47,8 @@ export function UniverseCanvas(props) {
   for (const widget of state?.widgets ?? []) {
     if (widget.builtin || !widget.visible) continue
     custom.set(widget.tag, widget)
-    sections.push({id:widget.tag, name:widget.title, emoji:'✎'})
-    rows.push({group:widget.tag, widget, hint:widget.title})
+    sections.push({id:widget.tag, name:widget.title || widget.tag, emoji:'✎'})
+    rows.push({group:widget.tag, widget, hint:widget.title || widget.tag})
   }
   const stars = new Set(props.favorites)
   return <div className="universe-canvas">
@@ -59,11 +59,11 @@ export function UniverseCanvas(props) {
       <button disabled={!state || busy} onClick={() => save({action:'reset'})}>Auto-arrange</button>
       {error && <span role="alert">{error}</span>}
     </div>
-    {editing && <CanvasWidgetEditor widget={editing} current={state.widgets.find(w => w.tag === editing.tag)}
+    {editing && <CanvasWidgetEditor widget={editing} widgets={state.widgets} error={error}
       close={() => setEditing(null)} busy={busy} save={save} />}
     {menu && <div className="canvas-choices">
       {state.widgets.map(w => <label key={w.tag}><input type="checkbox" checked={w.visible} disabled={busy}
-        onChange={e => save({action:'visibility',tag:w.tag,visible:e.target.checked})} />{w.title}</label>)}
+        onChange={e => save({action:'visibility',tag:w.tag,visible:e.target.checked})} />{w.title || w.tag}</label>)}
     </div>}
 
     <div style={{position:'relative', flex:1}}>
@@ -75,15 +75,16 @@ export function UniverseCanvas(props) {
         getItemSearchText={row => row.item ? `${row.item.title} ${row.item.type}` : row.hint}
         query={query} positionMap={positions} uncategorizedPos={positions.uncategorized}
         onMoveCategory={async (tag,x,y) => { if (!await save({action:'move',tag,x,y})) setGeneration(n => n+1) }}
+        getCategoryBackground={category => custom.get(category.id)?.bg_color}
         renderCategoryActions={category => {
           const widget = custom.get(category.id)
-          return widget && <button className="canvas-edit" aria-label={`Edit ${widget.title}`} disabled={!!editing}
+          return widget && <button className="canvas-edit" aria-label={`Edit ${widget.title || widget.tag}`} disabled={!!editing}
             onClick={() => setEditing(widget)}>Edit</button>
         }}
         renderItem={({node, ...style}) => {
           const widget = node.item.widget
           if (widget) return <div className="canvas-note markdown-body" key={node.id} style={{height:node.height}} onPointerDown={e => e.stopPropagation()}>
-            <LinkedMarkdown>{widget.body || '_Empty widget_'}</LinkedMarkdown>
+            <WidgetMarkdown>{widget.body || '_Empty widget_'}</WidgetMarkdown>
           </div>
           const {item, hint} = node.item
           if (!item) return <span key={node.id} className="canvas-hint">{hint}</span>

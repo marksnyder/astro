@@ -51,6 +51,26 @@ async function mount(t, canvas = false) {
   return page
 }
 
+test('drag from empty header space tracks the pointer before release at different scales', {skip:!chromium}, async t => {
+  const page = await mount(t,true)
+  await page.getByText('+ Widget').click({trial:true})
+  const header = page.locator('.city-district-header').first()
+  for (const zoom of ['Zoom out','Zoom in','Zoom in']) {
+    await page.getByLabel(zoom).click()
+    const {x,y,width} = await header.boundingBox()
+    const start = x + width - 12
+    await page.mouse.move(start,y+10)
+    await page.mouse.down()
+    await page.mouse.move(start+50,y+35)
+    assert.ok(await page.locator('.city-district.is-dragging-category').count())
+    const moved = await header.boundingBox()
+    assert.ok(Math.abs(moved.x-x-50)<1 && Math.abs(moved.y-y-25)<1)
+    await page.mouse.up()
+    await page.getByText('Auto-arrange').click({trial:true})
+    assert.ok(Math.abs((await header.boundingBox()).x-x-50)<1)
+  }
+})
+
 test('auto-arrange clears local drag overrides when server layout is reset', {skip:!chromium}, async t => {
   const page = await mount(t,true)
   const handle = page.locator('.city-district-landmark').first()
@@ -69,12 +89,19 @@ test('auto-arrange clears local drag overrides when server layout is reset', {sk
 test('create, edit and delete a custom Markdown card', {skip:!chromium}, async t => {
   const page = await mount(t, true)
   await page.getByText('+ Widget',{exact:true}).click()
-  await page.getByLabel('Widget title').fill('Brief')
+  const dialog = page.getByRole('dialog',{name:'Add widget'})
+  await dialog.getByLabel('Tag').fill('briefing')
+  assert.equal(await dialog.getByText('Column').count(),0)
+  await dialog.getByTitle('Blue',{exact:true}).click()
+  await dialog.getByLabel('Widget title').fill('Brief')
   await page.getByLabel('Markdown content').fill('**Ready**')
   await page.getByText('Save',{exact:true}).click()
   await page.locator('.canvas-note strong').getByText('Ready').waitFor()
   assert.ok((await page.locator('.canvas-note').boundingBox()).height >= 140)
+  assert.equal(await page.locator('.city-district-platform[data-bg-color=blue]').count(),1)
   await page.getByLabel('Edit Brief').click()
+  assert.equal(await page.locator('.dashboard-tag-readonly').innerText(),'briefing')
+  assert.equal(await page.getByTitle('Blue',{exact:true}).getAttribute('aria-checked'),'true')
   await page.getByLabel('Markdown content').fill('**Updated**')
   await page.getByText('Save',{exact:true}).click()
   await page.locator('.canvas-note strong').getByText('Updated').waitFor()

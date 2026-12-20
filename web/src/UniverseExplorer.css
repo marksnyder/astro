@@ -19,13 +19,11 @@
 .canvas-tools { display:flex; gap:8px; padding:6px 10px; align-items:center; font-size:13px; flex-wrap:wrap; }
 .canvas-tools input, .canvas-tools button { font:inherit; background:var(--bg-secondary); border:1px solid var(--border); border-radius:5px; padding:5px 10px; color:var(--text-primary); }
 .canvas-tools button { cursor:pointer; }
-.canvas-choices, .canvas-editor { display:flex; gap:10px; padding:8px 12px; font-size:13px; background:var(--bg-secondary); border-bottom:1px solid var(--border); overflow:auto; max-height:30vh; }
+.canvas-choices { display:flex; gap:10px; padding:8px 12px; font-size:13px; background:var(--bg-secondary); border-bottom:1px solid var(--border); overflow:auto; max-height:30vh; }
 .canvas-choices { flex-wrap:wrap; }
 .canvas-choices label { display:flex; align-items:center; gap:6px; cursor:pointer; overflow-wrap:anywhere; }
-.canvas-editor { flex-direction:column; max-height:45vh; }
-.canvas-editor :is(input, textarea, button), .canvas-edit { background:var(--bg-primary); border:1px solid var(--border); color:var(--text-primary); border-radius:5px; padding:6px 10px; font:inherit; }
-.canvas-editor textarea { min-height:72px; resize:vertical; }
-.canvas-editor button, .canvas-edit { cursor:pointer; margin-right:6px; }
+.canvas-edit { background:var(--bg-primary); border:1px solid var(--border); color:var(--text-primary); border-radius:5px; padding:6px 10px; font:inherit; }
+.canvas-edit { cursor:pointer; margin-right:6px; }
 .canvas-edit { pointer-events:auto; flex-shrink:0; font-size:12px; margin-left:auto; }
 .canvas-note { overflow:auto; padding:6px 18px; font-size:14px; overflow-wrap:anywhere; user-select:text; }
 .canvas-note img { max-width:100%; }

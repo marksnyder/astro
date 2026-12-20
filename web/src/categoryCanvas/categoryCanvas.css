@@ -467,6 +467,23 @@
   user-select: none;
 }
 
+.city-district:not(.is-nested) > .city-district-header {
+  left: 9px;
+  right: 9px;
+  top: 9px;
+  min-height: 36px;
+}
+
+.city-district:not(.is-nested) > .city-district-header > .city-district-landmark {
+  flex: 1;
+  min-height: 36px;
+  padding-inline: 12px;
+}
+
+.city-district-landmark > div { min-width: 0; }
+.city-district-landmark h3 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.city-district.is-dragging-category { will-change: translate; }
+
 .city-district-landmark:active,
 .city-district.is-dragging-category .city-district-landmark {
   cursor: grabbing;

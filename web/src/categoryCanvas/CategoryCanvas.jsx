@@ -53,11 +53,10 @@ function CategorySection({
   matchIds,
   renderItem,
   renderCategoryActions,
+  getCategoryBackground,
   onCategoryPointerDown,
   expandedCategoryIds,
   onToggleCategory,
-  onPointerMove,
-  endPointer,
   extra,
 }) {
   const canDrag = category.isRoot
@@ -84,16 +83,13 @@ function CategorySection({
         '--district-soft': category.color.soft,
       }}
     >
-      <div className="city-district-platform" aria-hidden="true" />
+      <div className="city-district-platform" data-bg-color={getCategoryBackground?.(category)} aria-hidden="true" />
       <div className="city-district-header">
         <button
           type="button"
           className="city-district-landmark"
           title={canDrag ? 'Drag to move category' : `Close ${category.name}`}
           onPointerDown={canDrag ? ((event) => onCategoryPointerDown(event, category)) : undefined}
-          onPointerMove={canDrag ? onPointerMove : undefined}
-          onPointerUp={canDrag ? endPointer : undefined}
-          onPointerCancel={canDrag ? endPointer : undefined}
           onClick={canDrag ? undefined : (() => onToggleCategory(category.id))}
           aria-expanded={canDrag ? undefined : isExpanded}
           style={canDrag ? undefined : { cursor: 'pointer' }}
@@ -166,8 +162,7 @@ function CategorySection({
               onCategoryPointerDown={onCategoryPointerDown}
               expandedCategoryIds={expandedCategoryIds}
               onToggleCategory={onToggleCategory}
-              onPointerMove={onPointerMove}
-              endPointer={endPointer}
+              getCategoryBackground={getCategoryBackground}
               extra={extra}
             />
           </div>
@@ -193,6 +188,7 @@ export default function CategoryCanvas({
   onMoveCategory,
   renderItem,
   renderCategoryActions,
+  getCategoryBackground,
   emptyTitle = 'Nothing here yet',
   emptyBody = 'Add an item to place it on the canvas.',
   filterEmptyMessage = 'No matching items.',
@@ -369,7 +365,7 @@ export default function CategoryCanvas({
     if (event.target.closest(
       '.city-tower, .city-minimap, .city-controls, .city-district-chip, .city-district-landmark, .city-district-open-all, .city-item-actions, a, button',
     )) return
-    categoryDrag.current = null
+    if (categoryDrag.current) return
     panState.current = {
       startX: event.clientX,
       startY: event.clientY,
@@ -398,12 +394,13 @@ export default function CategoryCanvas({
   }
 
   const onCategoryPointerDown = (event, category) => {
-    if (!category.isRoot || event.button !== 0) return
+    if (!category.isRoot || event.button !== 0 || categoryDrag.current) return
     event.preventDefault()
     event.stopPropagation()
     panState.current = null
     categoryDrag.current = {
       id: category.id,
+      element: event.currentTarget.closest('.city-district'),
       startX: event.clientX,
       startY: event.clientY,
       originX: category.x,
@@ -419,15 +416,16 @@ export default function CategoryCanvas({
   const onPointerMove = (event) => {
     if (categoryDrag.current) {
       const drag = categoryDrag.current
-      const currentZoom = viewRef.current.zoom
-      const dx = (event.clientX - drag.startX) / currentZoom
-      const dy = (event.clientY - drag.startY) / currentZoom
-      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true
-      const next = {
-        x: Math.max(0, drag.originX + dx),
-        y: Math.max(0, drag.originY + dy),
-      }
-      setPositionOverrides((current) => ({ ...current, [drag.id]: next }))
+      if (event.pointerId !== drag.pointerId) return
+      const dx = event.clientX - drag.startX
+      const dy = event.clientY - drag.startY
+      if (!drag.moved && Math.hypot(dx, dy) <= 2) return
+      drag.moved = true
+      // Preview only the grabbed subtree. Rebuild the world once, on drop.
+      const scale = viewRef.current.zoom
+      const x = Math.max(-drag.originX, dx / scale)
+      const y = Math.max(-drag.originY, dy / scale)
+      drag.element.style.translate = `${x}px ${y}px`
       return
     }
     if (!panState.current) return
@@ -443,8 +441,11 @@ export default function CategoryCanvas({
   const endPointer = async (event) => {
     if (categoryDrag.current) {
       const drag = categoryDrag.current
+      if (event.pointerId !== drag.pointerId) return
       categoryDrag.current = null
+      drag.element.style.translate = ''
       setMovingCategoryId(null)
+      if (event.type === 'pointercancel' || event.type === 'lostpointercapture') return
       const currentZoom = viewRef.current.zoom
       const dx = (event.clientX - drag.startX) / currentZoom
       const dy = (event.clientY - drag.startY) / currentZoom
@@ -505,6 +506,7 @@ export default function CategoryCanvas({
         onPointerMove={onPointerMove}
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
+        onLostPointerCapture={endPointer}
       >
         <div className="city-grid-floor" aria-hidden="true" />
         <div className="city-fog" aria-hidden="true" />
@@ -529,8 +531,7 @@ export default function CategoryCanvas({
               onCategoryPointerDown={onCategoryPointerDown}
               expandedCategoryIds={expandedCategoryIds}
               onToggleCategory={toggleCategory}
-              onPointerMove={onPointerMove}
-              endPointer={endPointer}
+              getCategoryBackground={getCategoryBackground}
               extra={extra}
             />
           ))}

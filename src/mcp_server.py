@@ -1055,9 +1055,11 @@ def list_canvas_widgets(universe_id: int | None = None) -> dict:
 
 @mcp.tool
 def upsert_canvas_widget(tag: str, title: str | None = None, body: str | None = None,
-                         visible: bool | None = None, universe_id: int | None = None) -> dict:
-    """Create or edit a custom Canvas markdown widget by tag (e.g. widget-UUID). Omitted fields persist."""
-    return _canvas(universe_id, canvas.Upsert(action='upsert', tag=tag, title=title, body=body, visible=visible))
+                         visible: bool | None = None, universe_id: int | None = None,
+                         bg_color: canvas.CanvasColor | None = None) -> dict:
+    """Create or edit a custom Canvas markdown widget by tag. Omitted fields persist; bg_color='default' clears the tint."""
+    return _canvas(universe_id, canvas.Upsert(action='upsert', tag=tag, title=title, body=body,
+                                             visible=visible, bg_color=bg_color))
 
 
 @mcp.tool

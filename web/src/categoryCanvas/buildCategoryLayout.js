@@ -276,8 +276,8 @@ export function buildCategoryLayout({
     const col = index % rootCols
     const row = Math.floor(index / rootCols)
 
-    let saved = positionOverrides[item.id] || null
-    if (!saved && !item.isUncategorized && positionMap[String(item.key)]) {
+    let saved = Object.hasOwn(positionOverrides, item.id) ? positionOverrides[item.id] : null
+    if (!saved && !item.isUncategorized && Object.hasOwn(positionMap, item.key)) {
       saved = positionMap[String(item.key)]
     }
     if (!saved && item.isUncategorized && uncategorizedPos?.x != null && uncategorizedPos?.y != null) {

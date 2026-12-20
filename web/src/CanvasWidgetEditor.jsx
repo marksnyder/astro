@@ -1,27 +1,24 @@
-import {useState} from 'react'
-import {PickerInput} from './WorkspaceLinks'
+import {createPortal} from 'react-dom'
+import {WidgetEditorModal} from './Dashboard'
 
-export default function CanvasWidgetEditor({widget, current, close, busy, save}) {
-  const [title, setTitle] = useState(widget.title)
-  const [body, setBody] = useState(widget.body)
-  const changed = widget.tag && (current?.title !== widget.title || current?.body !== widget.body)
-  async function submit(event) {
-    event.preventDefault()
-    if (!title.trim() || busy || changed) return
-    const tag = widget.tag || `widget-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`
-    if (await save({action:'upsert', tag, title:title.trim(), body})) close()
+export default function CanvasWidgetEditor({widget, widgets, close, busy, save, error}) {
+  const current = widgets.find(w => w.tag === widget.tag)
+  const changed = widget.tag && (current?.title !== widget.title || current?.body !== widget.body || current?.bg_color !== widget.bg_color)
+  async function submit(fields) {
+    const {tag} = fields
+    if (!widget.tag) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(tag) || /^\d+$/.test(tag) || tag === 'uncategorized') {
+        throw new Error('Start with a letter or digit. Use letters, digits, hyphens or underscores, not just numbers or “uncategorized”.')
+      }
+      if (widgets.some(w => w.tag === tag)) throw new Error('This Canvas already has a widget with that tag.')
+    }
+    if (!await save({action:'upsert', ...fields, create_only:!widget.tag})) throw new Error('Could not save this widget. Check the tag and try again.')
   }
   async function remove() {
-    if (window.confirm(`Delete “${widget.title}” from this Canvas?`) && await save({action:'remove',tag:widget.tag})) close()
+    if (window.confirm(`Delete “${widget.title || widget.tag}” from this Canvas?`) && await save({action:'remove',tag:widget.tag})) close()
   }
-  return <form className="canvas-editor" onSubmit={submit} onKeyDown={e => { if (e.key === 'Escape' && !busy) close() }}>
-    <input aria-label="Widget title" placeholder="Widget title" value={title} autoFocus required onChange={e => setTitle(e.target.value)} />
-    <PickerInput as="textarea" aria-label="Markdown content" placeholder="Markdown content · type [[ to link an item" rows={6} value={body} onChange={e => setBody(e.target.value)} />
-    {changed && <span role="alert">This widget changed elsewhere. Copy your draft and reopen it.</span>}
-    <div>
-      <button disabled={busy || !title.trim() || changed}>Save</button>
-      <button type="button" disabled={busy} onClick={close}>Cancel</button>
-      {widget.tag && <button type="button" disabled={busy || changed} onClick={remove}>Delete</button>}
-    </div>
-  </form>
+  return createPortal(<WidgetEditorModal canvas mode={widget.tag ? 'edit' : 'create'} initial={widget}
+    onSave={submit} onClose={close} busy={busy} onDelete={widget.tag ? remove : undefined}
+    blocked={changed ? 'This widget changed elsewhere. Copy your draft and reopen it.' : undefined}
+    saveError={error} />, document.body)
 }

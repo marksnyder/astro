@@ -170,9 +170,19 @@ function DashboardMarkdownImage({ alt, ...props }) {
   )
 }
 
+export function WidgetMarkdown({children}) {
+  return <LinkedMarkdown components={markdownComponents}>{children}</LinkedMarkdown>
+}
+
+function elementProps(props) {
+  const attributes = { ...props }
+  delete attributes.node // ReactMarkdown's syntax node is not a DOM attribute.
+  return attributes
+}
+
 const markdownComponents = {
-  a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
-  img: ({ node, ...props }) => <DashboardMarkdownImage {...props} />,
+  a: props => <a {...elementProps(props)} target="_blank" rel="noopener noreferrer" />,
+  img: props => <DashboardMarkdownImage {...elementProps(props)} />,
 }
 
 function itemKey(item) {
@@ -227,7 +237,8 @@ function dropEdgeFromPointer(e) {
   return e.clientY < midY ? 'before' : 'after'
 }
 
-function WidgetEditorModal({ mode, initial, onSave, onClose }) {
+export function WidgetEditorModal({ mode, initial, onSave, onClose, canvas = false, onDelete, blocked, busy, saveError }) {
+  const [title, setTitle] = useState(initial?.title || '')
   const [tag, setTag] = useState(initial?.tag || '')
   const [body, setBody] = useState(initial?.body || '')
   const [columnIndex, setColumnIndex] = useState(initial?.column_index ?? 0)
@@ -262,7 +273,9 @@ function WidgetEditorModal({ mode, initial, onSave, onClose }) {
     setSaving(true)
     setError('')
     try {
-      await onSave({ tag, title: '', body, column_index: Number(columnIndex), bg_color: bgColor })
+      await onSave(canvas
+        ? { tag: tag.trim(), title: title.trim(), body, bg_color: bgColor || 'default' }
+        : { tag, title: '', body, column_index: Number(columnIndex), bg_color: bgColor })
       onClose()
     } catch (err) {
       setError(err.message || 'Save failed')
@@ -272,8 +285,10 @@ function WidgetEditorModal({ mode, initial, onSave, onClose }) {
   }
 
   return (
-    <div className="dashboard-modal-overlay">
-      <div className="dashboard-modal">
+    <div className="dashboard-modal-overlay" onKeyDown={e => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !saving && !busy) onClose()
+    }}>
+      <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={mode === 'create' ? 'Add widget' : 'Edit widget'}>
         <div className="dashboard-modal-header">
           <h3>{mode === 'create' ? 'Add widget' : 'Edit widget'}</h3>
         </div>
@@ -281,7 +296,7 @@ function WidgetEditorModal({ mode, initial, onSave, onClose }) {
           {mode === 'create' ? (
             <label className="dashboard-field">
               <span>Tag</span>
-              <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="unique-id" required />
+              <input autoFocus value={tag} onChange={(e) => setTag(e.target.value)} placeholder="unique-id" required />
             </label>
           ) : (
             <div className="dashboard-field">
@@ -289,14 +304,21 @@ function WidgetEditorModal({ mode, initial, onSave, onClose }) {
               <code className="dashboard-tag-readonly">{initial.tag}</code>
             </div>
           )}
-          <label className="dashboard-field">
-            <span>Column</span>
-            <select value={columnIndex} onChange={(e) => setColumnIndex(e.target.value)}>
-              {COLUMNS.map((c) => (
-                <option key={c} value={c}>Column {c + 1}</option>
-              ))}
-            </select>
-          </label>
+          {canvas ? (
+            <label className="dashboard-field">
+              <span>Title</span>
+              <input aria-label="Widget title" autoFocus={mode === 'edit'} value={title} onChange={e => setTitle(e.target.value)} placeholder={tag || 'Optional'} />
+            </label>
+          ) : (
+            <label className="dashboard-field">
+              <span>Column</span>
+              <select value={columnIndex} onChange={(e) => setColumnIndex(e.target.value)}>
+                {COLUMNS.map((c) => (
+                  <option key={c} value={c}>Column {c + 1}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="dashboard-field">
             <span>Background color</span>
             <BgColorSwatches value={bgColor} onChange={setBgColor} />
@@ -315,6 +337,7 @@ function WidgetEditorModal({ mode, initial, onSave, onClose }) {
               </span>
             </span>
             <PickerInput as="textarea"
+              aria-label="Markdown content"
               ref={bodyRef}
               value={body}
               onChange={(e) => setBody(e.target.value)}
@@ -325,10 +348,11 @@ function WidgetEditorModal({ mode, initial, onSave, onClose }) {
               rows={10}
             />
           </label>
-          {error && <p className="dashboard-error">{error}</p>}
+          {(blocked || error || saveError) && <p role="alert" className="dashboard-error">{blocked || error || saveError}</p>}
           <div className="dashboard-modal-actions">
-            <button type="button" className="dashboard-btn secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="dashboard-btn primary" disabled={saving}>
+            {onDelete && <button type="button" style={{marginRight:'auto'}} className="dashboard-btn secondary" disabled={saving || busy || !!blocked} onClick={onDelete}>Delete</button>}
+            <button type="button" className="dashboard-btn secondary" disabled={saving || busy} onClick={onClose}>Cancel</button>
+            <button type="submit" className="dashboard-btn primary" disabled={saving || busy || !!blocked}>
               {saving ? 'Saving…' : 'Save'}
             </button>
           </div>
@@ -590,9 +614,7 @@ function DashboardWidgetCard({
         <button type="button" className="dashboard-icon-btn danger" onClick={() => onDelete(widget)} title="Delete">×</button>
       </div>
       <div className="dashboard-widget-body markdown-body">
-        <LinkedMarkdown components={markdownComponents}>
-          {widget.body || ''}
-        </LinkedMarkdown>
+        <WidgetMarkdown>{widget.body || ''}</WidgetMarkdown>
       </div>
     </article>
   )
@@ -776,7 +798,7 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
   }, [universeId, fetchBoard])
 
   const refreshInFlight = useRef(false)
-  const refreshWidgetByTag = useCallback(async (_tag) => {
+  const refreshWidgetByTag = useCallback(async () => {
     if (refreshInFlight.current) return
     refreshInFlight.current = true
     try {
