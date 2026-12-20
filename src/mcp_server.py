@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastmcp import FastMCP
+from fastmcp.server.dependencies import get_http_headers
 
 from pathlib import Path
 
@@ -73,6 +74,27 @@ from src.dashboard import (
 from src.python_task_runner import (
     PythonTaskAlreadyRunningError,
     run_python_task_now as _run_python_task_now,
+)
+from src.agent_skills import (
+    assign_skill_task as _db_assign_skill_task,
+    create_skill as _db_create_skill,
+    create_skill_task as _db_create_skill_task,
+    delete_skill as _db_delete_skill,
+    delete_skill_file as _db_delete_skill_file,
+    delete_skill_task as _db_delete_skill_task,
+    get_skill_file as _db_get_skill_file,
+    get_skill_full as _db_get_skill_full,
+    list_agents as _db_list_agents,
+    list_skill_tasks as _db_list_skill_tasks,
+    list_skills as _db_list_skills,
+    parse_skill_md as _parse_skill_md,
+    resolve_skill as _resolve_skill,
+    skill_file_to_dict as _skill_file_to_dict,
+    update_skill as _db_update_skill,
+    update_skill_task as _db_update_skill_task,
+    upsert_skill_file as _db_upsert_skill_file,
+    upsert_skill_from_md as _db_upsert_skill_from_md,
+    validate_agent_slug as _validate_agent_slug,
 )
 from src.python_tasks import (
     create_python_task as _db_create_python_task,
@@ -1170,6 +1192,330 @@ def reorder_dashboard(
         return _db_reorder_dashboard_items(uid, items or [])
     except ValueError as e:
         return str(e)
+
+
+# ── Agent Skills Registry (agentskills.io open format) ───────────────────
+
+
+def _mcp_agent_scope(agent: str = "") -> str | None:
+    """Owning agent from the `agent` argument, else the X-Astro-Agent HTTP header.
+
+    Agent identity is a self-declared label used for ownership and filtering.
+    Raises ValueError for malformed agent slugs.
+    """
+    raw = (agent or "").strip()
+    if not raw:
+        raw = (get_http_headers().get("x-astro-agent") or "").strip()
+    if not raw:
+        return None
+    return _validate_agent_slug(raw)
+
+
+@mcp.tool
+def list_agents() -> list[dict]:
+    """List agents that own Agent Skills. Agent names are self-declared labels;
+    skills created without an agent belong to the 'default' agent."""
+    return _db_list_agents()
+
+
+@mcp.tool
+def list_agent_skills(query: str = "", agent: str = "") -> list[dict] | str:
+    """List skills in the global Agent Skills registry (progressive disclosure:
+    name, description, metadata, file paths, and assigned task counts).
+    Pass `agent` (or send X-Astro-Agent) to list only that agent's skills.
+    Not tied to any universe."""
+    try:
+        owner = _mcp_agent_scope(agent)
+    except ValueError as e:
+        return str(e)
+    return _db_list_skills(query=query, agent=owner)
+
+
+@mcp.tool
+def pull_agent_skill(skill_ref: str, agent: str = "") -> dict | str:
+    """Pull a full Agent Skill by name or numeric ID, including rendered SKILL.md
+    (agentskills.io open format), structured fields, bundled files, and assigned tasks.
+    Names are unique per agent, so pass `agent` when the name exists under several agents."""
+    try:
+        full = _db_get_skill_full(skill_ref, agent=_mcp_agent_scope(agent))
+    except ValueError as e:
+        return str(e)
+    if not full:
+        return f"No agent skill found for '{skill_ref}'"
+    return full
+
+
+@mcp.tool
+def add_agent_skill(
+    skill_md: str | None = None,
+    name: str | None = None,
+    description: str | None = None,
+    body: str = "",
+    license: str | None = None,
+    compatibility: str | None = None,
+    metadata: dict[str, str] | None = None,
+    allowed_tools: str | None = None,
+    files: list[dict[str, str]] | None = None,
+    overwrite: bool = False,
+    agent: str = "",
+) -> dict | str:
+    """Add a skill to the Agent Skills registry (agentskills.io open format).
+
+    Pass either `skill_md` (full SKILL.md with YAML frontmatter + Markdown body)
+    or structured fields (`name`, `description`, `body`, etc.). Optionally pass
+    `files` as a list of `{"path": "scripts/run.py", "content": "..."}`.
+    Set `overwrite=True` with `skill_md` to upsert an existing skill by name.
+    `agent` names the owning agent (defaults to X-Astro-Agent, then 'default').
+    Skill names are unique per agent, so the same name can exist for two agents.
+    """
+    try:
+        owner = _mcp_agent_scope(agent)
+        if skill_md is not None:
+            skill, _created = _db_upsert_skill_from_md(
+                skill_md, overwrite=overwrite, files=files, agent=owner
+            )
+            return _db_get_skill_full(skill.id or 0) or {"id": skill.id, "name": skill.name}
+        skill = _db_create_skill(
+            name=name or "",
+            description=description or "",
+            license=license,
+            compatibility=compatibility,
+            metadata=metadata,
+            allowed_tools=allowed_tools,
+            body=body or "",
+            files=files,
+            agent=owner,
+        )
+        return _db_get_skill_full(skill.id or 0) or {"id": skill.id, "name": skill.name}
+    except ValueError as e:
+        return str(e)
+
+
+@mcp.tool
+def update_agent_skill(
+    skill_ref: str,
+    skill_md: str | None = None,
+    name: str | None = None,
+    description: str | None = None,
+    body: str | None = None,
+    license: str | None = None,
+    compatibility: str | None = None,
+    metadata: dict[str, str] | None = None,
+    allowed_tools: str | None = None,
+    agent: str = "",
+) -> dict | str:
+    """Update an existing Agent Skill by name or ID.
+
+    Pass `skill_md` to replace all frontmatter and body from a full SKILL.md document,
+    or pass individual fields to update selectively. Pass `agent` to pick the owner
+    when the name exists under several agents.
+    """
+    try:
+        owner = _mcp_agent_scope(agent)
+        if skill_md is not None:
+            parsed = _parse_skill_md(skill_md)
+            updated = _db_update_skill(
+                skill_ref,
+                name=parsed["name"],
+                description=parsed["description"],
+                license=parsed["license"],
+                compatibility=parsed["compatibility"],
+                metadata=parsed["metadata"],
+                allowed_tools=parsed["allowed_tools"],
+                body=parsed["body"],
+                agent=owner,
+            )
+        else:
+            updated = _db_update_skill(
+                skill_ref,
+                name=name,
+                description=description,
+                license=... if license is None else license,
+                compatibility=... if compatibility is None else compatibility,
+                metadata=... if metadata is None else metadata,
+                allowed_tools=... if allowed_tools is None else allowed_tools,
+                body=body,
+                agent=owner,
+            )
+    except ValueError as e:
+        return str(e)
+    if not updated or updated.id is None:
+        return f"No agent skill found for '{skill_ref}'"
+    return _db_get_skill_full(updated.id) or {"id": updated.id, "name": updated.name}
+
+
+@mcp.tool
+def delete_agent_skill(skill_ref: str, agent: str = "") -> str:
+    """Delete an Agent Skill by name or ID (assigned tasks become unassigned)."""
+    try:
+        deleted = _db_delete_skill(skill_ref, agent=_mcp_agent_scope(agent))
+    except ValueError as e:
+        return str(e)
+    if not deleted:
+        return f"No agent skill found for '{skill_ref}'"
+    return f"Deleted agent skill '{skill_ref}'"
+
+
+@mcp.tool
+def read_agent_skill_file(skill_ref: str, path: str, agent: str = "") -> dict | str:
+    """Read a bundled file (e.g. scripts/run.py, references/REFERENCE.md) from an Agent Skill."""
+    try:
+        skill = _resolve_skill(skill_ref, agent=_mcp_agent_scope(agent))
+        if not skill or skill.id is None:
+            return f"No agent skill found for '{skill_ref}'"
+        f = _db_get_skill_file(skill.id, path)
+    except ValueError as e:
+        return str(e)
+    if not f:
+        return f"File '{path}' not found in skill '{skill.name}'"
+    return _skill_file_to_dict(f)
+
+
+@mcp.tool
+def write_agent_skill_file(
+    skill_ref: str, path: str, content: str, agent: str = ""
+) -> dict | str:
+    """Create or update a bundled file inside an Agent Skill (e.g. scripts/, references/, assets/)."""
+    try:
+        skill = _resolve_skill(skill_ref, agent=_mcp_agent_scope(agent))
+        if not skill or skill.id is None:
+            return f"No agent skill found for '{skill_ref}'"
+        f = _db_upsert_skill_file(skill.id, path, content)
+    except ValueError as e:
+        return str(e)
+    return _skill_file_to_dict(f)
+
+
+@mcp.tool
+def delete_agent_skill_file(skill_ref: str, path: str, agent: str = "") -> str:
+    """Delete a bundled file from an Agent Skill."""
+    try:
+        skill = _resolve_skill(skill_ref, agent=_mcp_agent_scope(agent))
+        if not skill or skill.id is None:
+            return f"No agent skill found for '{skill_ref}'"
+        deleted = _db_delete_skill_file(skill.id, path)
+    except ValueError as e:
+        return str(e)
+    if not deleted:
+        return f"File '{path}' not found in skill '{skill.name}'"
+    return f"Deleted '{path}' from skill '{skill.name}'"
+
+
+@mcp.tool
+def list_agent_skill_tasks(
+    skill_ref: str | None = None,
+    unassigned_only: bool = False,
+    status: str | None = None,
+    agent: str = "",
+) -> list[dict] | str:
+    """List tasks in the Agent Skills section, optionally filtered by skill name/ID,
+    unassigned_only, or status ('todo', 'in_progress', 'done')."""
+    skill_id: int | None = None
+    try:
+        if skill_ref is not None:
+            s = _resolve_skill(skill_ref, agent=_mcp_agent_scope(agent))
+            if not s or s.id is None:
+                return f"No agent skill found for '{skill_ref}'"
+            skill_id = s.id
+        return _db_list_skill_tasks(
+            skill_id=skill_id, unassigned_only=unassigned_only, status=status
+        )
+    except ValueError as e:
+        return str(e)
+
+
+@mcp.tool
+def create_agent_skill_task(
+    title: str,
+    description: str = "",
+    skill_ref: str | None = None,
+    status: str = "todo",
+    linked_task_type: str | None = None,
+    linked_task_id: int | None = None,
+    agent: str = "",
+) -> dict | str:
+    """Create a task and optionally assign it to an Agent Skill (by name or ID)
+    and/or link it to an existing agent_task or python_task."""
+    skill_id: int | None = None
+    try:
+        if skill_ref is not None:
+            s = _resolve_skill(skill_ref, agent=_mcp_agent_scope(agent))
+            if not s or s.id is None:
+                return f"No agent skill found for '{skill_ref}'"
+            skill_id = s.id
+        return _db_create_skill_task(
+            title=title,
+            description=description,
+            status=status,
+            skill_id=skill_id,
+            linked_task_type=linked_task_type,
+            linked_task_id=linked_task_id,
+        )
+    except ValueError as e:
+        return str(e)
+
+
+@mcp.tool
+def update_agent_skill_task(
+    task_id: int,
+    title: str | None = None,
+    description: str | None = None,
+    status: str | None = None,
+    skill_ref: str | None = None,
+    unassign_skill: bool = False,
+    agent: str = "",
+) -> dict | str:
+    """Update a skill task's title, description, status ('todo', 'in_progress', 'done'),
+    or skill assignment."""
+    skill_id_arg: int | None | object = ...
+    try:
+        if unassign_skill:
+            skill_id_arg = None
+        elif skill_ref is not None:
+            s = _resolve_skill(skill_ref, agent=_mcp_agent_scope(agent))
+            if not s or s.id is None:
+                return f"No agent skill found for '{skill_ref}'"
+            skill_id_arg = s.id
+        updated = _db_update_skill_task(
+            task_id,
+            title=title,
+            description=description,
+            status=status,
+            skill_id=skill_id_arg,  # type: ignore[arg-type]
+        )
+    except ValueError as e:
+        return str(e)
+    if not updated:
+        return f"No skill task found with id {task_id}"
+    return updated
+
+
+@mcp.tool
+def assign_task_to_skill(
+    task_id: int, skill_ref: str | None = None, agent: str = ""
+) -> dict | str:
+    """Assign a skill task to an Agent Skill by name or ID, or pass skill_ref=None to unassign."""
+    skill_id: int | None = None
+    try:
+        if skill_ref is not None:
+            s = _resolve_skill(skill_ref, agent=_mcp_agent_scope(agent))
+            if not s or s.id is None:
+                return f"No agent skill found for '{skill_ref}'"
+            skill_id = s.id
+        updated = _db_assign_skill_task(task_id, skill_id)
+    except ValueError as e:
+        return str(e)
+    if not updated:
+        return f"No skill task found with id {task_id}"
+    return updated
+
+
+@mcp.tool
+def delete_agent_skill_task(task_id: int) -> str:
+    """Delete a skill task by ID."""
+    if not _db_delete_skill_task(task_id):
+        return f"No skill task found with id {task_id}"
+    return f"Deleted skill task {task_id}"
 
 
 # ── Stats ─────────────────────────────────────────────────────────────────

@@ -19,4 +19,5 @@ requests
 websockets
 croniter
 markdownify
+pyyaml
 ruff

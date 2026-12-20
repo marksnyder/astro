@@ -2,14 +2,14 @@
 
 import shutil
 import tempfile
-from typing import Optional
+from typing import Annotated, Optional
 
 from datetime import datetime, timezone
 
 import fastapi
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -37,6 +37,48 @@ from src.dashboard import (
     update_dashboard_widget_color,
     upsert_dashboard_widget,
     widget_to_dict,
+)
+from src.agent_skills import (
+    AmbiguousSkillError,
+    PackageHashConflictError,
+    add_skill_to_collection as add_agent_skill_to_collection,
+    create_agent,
+    create_collection as create_agent_skill_collection,
+    create_skill as create_agent_skill,
+    create_skill_task as create_agent_skill_task,
+    delete_agent,
+    delete_collection as delete_agent_skill_collection,
+    delete_skill as delete_agent_skill,
+    delete_skill_file as delete_agent_skill_file,
+    delete_skill_task as delete_agent_skill_task,
+    delete_sync_conflict as delete_agent_skill_conflict,
+    effective_skill_md,
+    export_registry_zip as export_agent_skills_registry_zip,
+    export_skill_zip as export_agent_skill_zip,
+    get_collection as get_agent_skill_collection,
+    get_skill_file as get_agent_skill_file,
+    get_skill_full as get_agent_skill_full,
+    get_skill_task as get_agent_skill_task,
+    import_skills_zip as import_agent_skills_zip,
+    list_agents,
+    list_collections as list_agent_skill_collections,
+    list_skill_files as list_agent_skill_files,
+    list_skill_tasks as list_agent_skill_tasks,
+    list_skills as list_agent_skills,
+    list_sync_conflicts as list_agent_skill_conflicts,
+    parse_skill_md,
+    remove_skill_from_collection as remove_agent_skill_from_collection,
+    resolve_skill as resolve_agent_skill,
+    resolve_sync_conflict as resolve_agent_skill_conflict,
+    skill_file_to_dict as agent_skill_file_to_dict,
+    update_agent,
+    update_collection as update_agent_skill_collection,
+    update_skill as update_agent_skill,
+    validate_agent_slug,
+    update_skill_task as update_agent_skill_task,
+    upsert_skill_file as upsert_agent_skill_file,
+    upsert_skill_from_md as upsert_agent_skill_from_md,
+    upsert_sync_conflict as upsert_agent_skill_conflict,
 )
 from src.python_tasks import (
     create_python_task,
@@ -207,7 +249,15 @@ app.mount("/mcp", _mcp_app)
 @app.middleware("http")
 async def api_key_middleware(request: fastapi.Request, call_next):
     path = request.url.path
-    skip_paths = ("/api/auth/", "/api/version", "/assets/", "/index.html", "/favicon")
+    skip_paths = (
+        "/api/auth/",
+        "/api/version",
+        "/api/agent-skills/hermes/install.sh",
+        "/api/agent-skills/hermes/astro_skills_sync.py",
+        "/assets/",
+        "/index.html",
+        "/favicon",
+    )
     if path == "/" or any(path.startswith(p) for p in skip_paths):
         return await call_next(request)
     if not path.startswith("/api/") and not path.startswith("/mcp"):
@@ -1212,6 +1262,675 @@ def api_run_python_task_now(task_id: int):
         raise HTTPException(status_code=409, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to run: {e}")
+
+
+# ── Agent Skills Registry (agentskills.io open format) ────────────────────
+
+
+class AgentSkillFilePayload(BaseModel):
+    path: str
+    content: str = ""
+
+
+class AgentSkillCreateRequest(BaseModel):
+    skill_md: Optional[str] = None
+    name: Optional[str] = None
+    description: Optional[str] = None
+    license: Optional[str] = None
+    compatibility: Optional[str] = None
+    metadata: Optional[dict[str, str]] = None
+    allowed_tools: Optional[str] = None
+    body: Optional[str] = None
+    files: Optional[list[AgentSkillFilePayload]] = None
+    collection_id: Optional[int] = None
+
+
+class AgentSkillUpdateRequest(BaseModel):
+    skill_md: Optional[str] = None
+    name: Optional[str] = None
+    description: Optional[str] = None
+    license: Optional[str] = None
+    compatibility: Optional[str] = None
+    metadata: Optional[dict[str, str]] = None
+    allowed_tools: Optional[str] = None
+    body: Optional[str] = None
+    files: Optional[list[AgentSkillFilePayload]] = None
+    expected_hash: Optional[str] = None
+
+
+class AgentSkillCollectionRequest(BaseModel):
+    name: str
+    description: str = ""
+
+
+class AgentRequest(BaseModel):
+    slug: str = ""
+    name: str = ""
+    description: str = ""
+
+
+class AgentUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+
+
+class AgentSkillCollectionMemberRequest(BaseModel):
+    skill_id: int
+
+
+class AgentSkillConflictReportRequest(BaseModel):
+    skill_id: Optional[int] = None
+    skill_name: str
+    local_path: str
+    astro_hash: str
+    local_hash: str
+    base_hash: Optional[str] = None
+    local_skill_md: str = ""
+    local_files: Optional[list[AgentSkillFilePayload]] = None
+
+
+class AgentSkillConflictResolveRequest(BaseModel):
+    resolution: str  # keep_astro | keep_local
+
+
+class AgentSkillImportMdRequest(BaseModel):
+    skill_md: str
+    overwrite: bool = True
+    files: Optional[list[AgentSkillFilePayload]] = None
+    collection_id: Optional[int] = None
+
+
+class AgentSkillValidateRequest(BaseModel):
+    skill_md: str
+
+
+class AgentSkillFilePutRequest(BaseModel):
+    content: str = ""
+
+
+class AgentSkillTaskCreateRequest(BaseModel):
+    title: str
+    description: str = ""
+    status: str = "todo"
+    skill_id: Optional[int] = None
+    linked_task_type: Optional[str] = None
+    linked_task_id: Optional[int] = None
+
+
+class AgentSkillTaskUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    status: Optional[str] = None
+    skill_id: Optional[int] = None
+    linked_task_type: Optional[str] = None
+    linked_task_id: Optional[int] = None
+
+
+HERMES_SYNC_DIR = Path(__file__).resolve().parent / "hermes_sync"
+
+
+def _detect_public_base_url(request: fastapi.Request) -> str:
+    """Detect public Astro base URL honoring agent_task_base_url and reverse-proxy headers."""
+    configured = (get_setting("agent_task_base_url") or "").strip().rstrip("/")
+    if configured:
+        return configured
+    proto = (
+        request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+        or request.url.scheme
+    )
+    host = (
+        request.headers.get("x-forwarded-host", "").split(",")[0].strip()
+        or request.headers.get("host", "").strip()
+        or request.url.netloc
+    )
+    prefix = (
+        request.headers.get("x-forwarded-prefix", "").split(",")[0].strip()
+        or str(request.scope.get("root_path") or "").strip()
+    )
+    if prefix and not prefix.startswith("/"):
+        prefix = "/" + prefix
+    prefix = prefix.rstrip("/")
+    return f"{proto}://{host}{prefix}"
+
+
+@app.get("/api/agent-skills/hermes/connect-info")
+def api_hermes_connect_info(request: fastapi.Request):
+    return {
+        "public_url": _detect_public_base_url(request),
+        "configured_url": (get_setting("agent_task_base_url") or "").strip().rstrip("/"),
+        "auth_enabled": bool((get_setting("api_key", "") or "").strip()),
+    }
+
+
+@app.get("/api/agent-skills/hermes/install.sh")
+def api_hermes_install_script():
+    script_path = HERMES_SYNC_DIR / "install.sh"
+    if not script_path.is_file():
+        raise HTTPException(status_code=404, detail="Installer script not found")
+    return Response(
+        content=script_path.read_text(encoding="utf-8"),
+        media_type="text/x-shellscript; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/api/agent-skills/hermes/astro_skills_sync.py")
+def api_hermes_sync_utility():
+    script_path = HERMES_SYNC_DIR / "astro_skills_sync.py"
+    if not script_path.is_file():
+        raise HTTPException(status_code=404, detail="Sync utility not found")
+    return Response(
+        content=script_path.read_text(encoding="utf-8"),
+        media_type="text/x-python; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+AGENT_HEADER = "x-astro-agent"
+
+
+def _agent_scope(request: fastapi.Request, agent: Optional[str] = None) -> Optional[str]:
+    """Agent scope from the `agent` query value, else the self-declared X-Astro-Agent header.
+
+    Agent identity labels ownership and filters results. It is not an authenticated
+    credential, so it is not enforced as an access boundary.
+    """
+    raw = (agent or "").strip() or (request.headers.get(AGENT_HEADER) or "").strip()
+    if not raw:
+        return None
+    try:
+        return validate_agent_slug(raw)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+AgentScope = Annotated[Optional[str], Depends(_agent_scope)]
+
+
+@app.exception_handler(AmbiguousSkillError)
+def _ambiguous_skill_handler(request: fastapi.Request, exc: AmbiguousSkillError):
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+@app.get("/api/agents")
+def api_list_agents():
+    return list_agents()
+
+
+@app.post("/api/agents", status_code=201)
+def api_create_agent(req: AgentRequest):
+    try:
+        return create_agent(req.slug, req.name, req.description)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.put("/api/agents/{agent_ref}")
+def api_update_agent(agent_ref: str, req: AgentUpdateRequest):
+    try:
+        updated = update_agent(agent_ref, name=req.name, description=req.description)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if not updated:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return updated
+
+
+@app.delete("/api/agents/{agent_ref}")
+def api_delete_agent(agent_ref: str):
+    try:
+        deleted = delete_agent(agent_ref)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return {"ok": True}
+
+
+@app.get("/api/agent-skills")
+def api_list_agent_skills(
+    owner: AgentScope,
+    q: str = "",
+    collection_id: Optional[int] = None,
+):
+    return list_agent_skills(query=q, collection_id=collection_id, agent=owner)
+
+
+@app.post("/api/agent-skills", status_code=201)
+def api_create_agent_skill(req: AgentSkillCreateRequest, owner: AgentScope):
+    files_payload = (
+        [{"path": f.path, "content": f.content} for f in req.files]
+        if req.files is not None
+        else None
+    )
+    try:
+        if req.skill_md is not None:
+            parsed = parse_skill_md(req.skill_md)
+            skill = create_agent_skill(
+                name=parsed["name"],
+                description=parsed["description"],
+                license=parsed["license"],
+                compatibility=parsed["compatibility"],
+                metadata=parsed["metadata"],
+                allowed_tools=parsed["allowed_tools"],
+                body=parsed["body"],
+                extra_frontmatter=parsed["extra_frontmatter"],
+                raw_skill_md=req.skill_md,
+                files=files_payload,
+                collection_id=req.collection_id,
+                agent=owner,
+            )
+        else:
+            skill = create_agent_skill(
+                name=req.name or "",
+                description=req.description or "",
+                license=req.license,
+                compatibility=req.compatibility,
+                metadata=req.metadata,
+                allowed_tools=req.allowed_tools,
+                body=req.body or "",
+                files=files_payload,
+                collection_id=req.collection_id,
+                agent=owner,
+            )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return get_agent_skill_full(skill.id or 0)
+
+
+@app.post("/api/agent-skills/validate")
+def api_validate_agent_skill_md(req: AgentSkillValidateRequest):
+    try:
+        parsed = parse_skill_md(req.skill_md)
+        return {"valid": True, "parsed": parsed}
+    except ValueError as e:
+        return {"valid": False, "error": str(e)}
+
+
+@app.post("/api/agent-skills/import-md")
+def api_import_agent_skill_md(req: AgentSkillImportMdRequest, owner: AgentScope):
+    files_payload = (
+        [{"path": f.path, "content": f.content} for f in req.files]
+        if req.files is not None
+        else None
+    )
+    try:
+        skill, created = upsert_agent_skill_from_md(
+            req.skill_md,
+            overwrite=req.overwrite,
+            files=files_payload,
+            collection_id=req.collection_id,
+            agent=owner,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    full = get_agent_skill_full(skill.id or 0)
+    return {"created": created, "skill": full}
+
+
+@app.post("/api/agent-skills/import-zip")
+async def api_import_agent_skills_zip(
+    owner: AgentScope,
+    file: UploadFile = File(...),
+    overwrite: bool = Form(True),
+    collection_id: Optional[int] = Form(None),
+):
+    data = await file.read()
+    try:
+        imported = import_agent_skills_zip(
+            data, overwrite=overwrite, collection_id=collection_id, agent=owner
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"imported": imported, "count": len(imported)}
+
+
+@app.get("/api/agent-skills/export.zip")
+def api_export_agent_skills_registry(owner: AgentScope):
+    data = export_agent_skills_registry_zip(agent=owner)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="agent-skills-registry.zip"'},
+    )
+
+
+@app.get("/api/agent-skills/{skill_ref}")
+def api_get_agent_skill(skill_ref: str, owner: AgentScope):
+    full = get_agent_skill_full(skill_ref, agent=owner)
+    if not full:
+        raise HTTPException(status_code=404, detail="Skill not found")
+    return full
+
+
+@app.put("/api/agent-skills/{skill_ref}")
+def api_update_agent_skill(skill_ref: str, owner: AgentScope, req: AgentSkillUpdateRequest):
+    files_arg = (
+        [{"path": f.path, "content": f.content} for f in req.files]
+        if req.files is not None
+        else ...
+    )
+    try:
+        if req.skill_md is not None:
+            parsed = parse_skill_md(req.skill_md)
+            updated = update_agent_skill(
+                skill_ref,
+                name=parsed["name"],
+                description=parsed["description"],
+                license=parsed["license"],
+                compatibility=parsed["compatibility"],
+                metadata=parsed["metadata"],
+                allowed_tools=parsed["allowed_tools"],
+                body=parsed["body"],
+                extra_frontmatter=parsed["extra_frontmatter"],
+                raw_skill_md=req.skill_md,
+                files=files_arg,
+                expected_hash=req.expected_hash,
+                agent=owner,
+            )
+        else:
+            fields_set = req.model_fields_set
+            updated = update_agent_skill(
+                skill_ref,
+                name=req.name if "name" in fields_set else None,
+                description=req.description if "description" in fields_set else None,
+                license=req.license if "license" in fields_set else ...,
+                compatibility=req.compatibility if "compatibility" in fields_set else ...,
+                metadata=req.metadata if "metadata" in fields_set else ...,
+                allowed_tools=req.allowed_tools if "allowed_tools" in fields_set else ...,
+                body=req.body if "body" in fields_set else None,
+                files=files_arg,
+                expected_hash=req.expected_hash,
+                agent=owner,
+            )
+    except PackageHashConflictError as e:
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(e), "current_hash": e.current_hash},
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if not updated or updated.id is None:
+        raise HTTPException(status_code=404, detail="Skill not found")
+    return get_agent_skill_full(updated.id)
+
+
+@app.delete("/api/agent-skills/{skill_ref}")
+def api_delete_agent_skill(skill_ref: str, owner: AgentScope, expected_hash: Optional[str] = None):
+    try:
+        deleted = delete_agent_skill(skill_ref, expected_hash=expected_hash, agent=owner)
+    except PackageHashConflictError as e:
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(e), "current_hash": e.current_hash},
+        )
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Skill not found")
+    return {"ok": True}
+
+
+@app.get("/api/agent-skills/{skill_ref}/SKILL.md")
+def api_get_agent_skill_md(skill_ref: str, owner: AgentScope):
+    s = resolve_agent_skill(skill_ref, agent=owner)
+    if not s:
+        raise HTTPException(status_code=404, detail="Skill not found")
+    return Response(content=effective_skill_md(s), media_type="text/markdown; charset=utf-8")
+
+
+@app.get("/api/agent-skills/{skill_ref}/export.zip")
+def api_export_agent_skill(skill_ref: str, owner: AgentScope):
+    try:
+        filename, data = export_agent_skill_zip(skill_ref, agent=owner)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/agent-skills/{skill_ref}/files")
+def api_list_agent_skill_files(skill_ref: str, owner: AgentScope):
+    s = resolve_agent_skill(skill_ref, agent=owner)
+    if not s or s.id is None:
+        raise HTTPException(status_code=404, detail="Skill not found")
+    return [agent_skill_file_to_dict(f) for f in list_agent_skill_files(s.id)]
+
+
+@app.get("/api/agent-skills/{skill_ref}/files/{file_path:path}")
+def api_get_agent_skill_file(skill_ref: str, owner: AgentScope, file_path: str):
+    s = resolve_agent_skill(skill_ref, agent=owner)
+    if not s or s.id is None:
+        raise HTTPException(status_code=404, detail="Skill not found")
+    try:
+        f = get_agent_skill_file(s.id, file_path)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if not f:
+        raise HTTPException(status_code=404, detail="File not found")
+    return agent_skill_file_to_dict(f)
+
+
+@app.put("/api/agent-skills/{skill_ref}/files/{file_path:path}")
+def api_put_agent_skill_file(skill_ref: str, owner: AgentScope, file_path: str, req: AgentSkillFilePutRequest):
+    s = resolve_agent_skill(skill_ref, agent=owner)
+    if not s or s.id is None:
+        raise HTTPException(status_code=404, detail="Skill not found")
+    try:
+        f = upsert_agent_skill_file(s.id, file_path, req.content)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return agent_skill_file_to_dict(f)
+
+
+@app.delete("/api/agent-skills/{skill_ref}/files/{file_path:path}")
+def api_delete_agent_skill_file(skill_ref: str, owner: AgentScope, file_path: str):
+    s = resolve_agent_skill(skill_ref, agent=owner)
+    if not s or s.id is None:
+        raise HTTPException(status_code=404, detail="Skill not found")
+    try:
+        deleted = delete_agent_skill_file(s.id, file_path)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if not deleted:
+        raise HTTPException(status_code=404, detail="File not found")
+    return {"ok": True}
+
+
+@app.get("/api/agent-skill-collections")
+def api_list_agent_skill_collections():
+    return list_agent_skill_collections()
+
+
+@app.post("/api/agent-skill-collections", status_code=201)
+def api_create_agent_skill_collection(req: AgentSkillCollectionRequest):
+    try:
+        return create_agent_skill_collection(req.name, req.description)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/api/agent-skill-collections/{collection_id}")
+def api_get_agent_skill_collection(collection_id: int):
+    coll = get_agent_skill_collection(collection_id)
+    if not coll:
+        raise HTTPException(status_code=404, detail="Collection not found")
+    return coll
+
+
+@app.put("/api/agent-skill-collections/{collection_id}")
+def api_update_agent_skill_collection(
+    collection_id: int, req: AgentSkillCollectionRequest
+):
+    try:
+        coll = update_agent_skill_collection(
+            collection_id, name=req.name, description=req.description
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if not coll:
+        raise HTTPException(status_code=404, detail="Collection not found")
+    return coll
+
+
+@app.delete("/api/agent-skill-collections/{collection_id}")
+def api_delete_agent_skill_collection(collection_id: int):
+    if not delete_agent_skill_collection(collection_id):
+        raise HTTPException(status_code=404, detail="Collection not found")
+    return {"ok": True}
+
+
+@app.get("/api/agent-skill-collections/{collection_id}/skills")
+def api_list_agent_skill_collection_skills(collection_id: int, owner: AgentScope):
+    if not get_agent_skill_collection(collection_id):
+        raise HTTPException(status_code=404, detail="Collection not found")
+    return list_agent_skills(collection_id=collection_id, agent=owner)
+
+
+@app.post("/api/agent-skill-collections/{collection_id}/skills", status_code=201)
+def api_add_skill_to_collection(
+    collection_id: int, req: AgentSkillCollectionMemberRequest
+):
+    try:
+        add_agent_skill_to_collection(collection_id, req.skill_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    return {"ok": True, "collection_id": collection_id, "skill_id": req.skill_id}
+
+
+@app.delete("/api/agent-skill-collections/{collection_id}/skills/{skill_id}")
+def api_remove_skill_from_collection(collection_id: int, skill_id: int):
+    if not remove_agent_skill_from_collection(collection_id, skill_id):
+        raise HTTPException(status_code=404, detail="Membership not found")
+    return {"ok": True}
+
+
+@app.get("/api/agent-skill-conflicts")
+def api_list_agent_skill_conflicts(
+    owner: AgentScope,
+    collection_id: Optional[int] = None,
+    include_resolved: bool = False,
+):
+    return list_agent_skill_conflicts(
+        collection_id=collection_id, include_resolved=include_resolved, agent=owner
+    )
+
+
+@app.post("/api/agent-skill-collections/{collection_id}/conflicts", status_code=201)
+def api_report_agent_skill_conflict(
+    collection_id: int, req: AgentSkillConflictReportRequest, owner: AgentScope
+):
+    local_files = (
+        [{"path": f.path, "content": f.content} for f in req.local_files]
+        if req.local_files is not None
+        else []
+    )
+    try:
+        return upsert_agent_skill_conflict(
+            collection_id=collection_id,
+            skill_id=req.skill_id,
+            skill_name=req.skill_name,
+            local_path=req.local_path,
+            astro_hash=req.astro_hash,
+            local_hash=req.local_hash,
+            base_hash=req.base_hash,
+            local_skill_md=req.local_skill_md,
+            local_files=local_files,
+            agent=owner,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/agent-skill-conflicts/{conflict_id}/resolve")
+def api_resolve_agent_skill_conflict(
+    conflict_id: int, req: AgentSkillConflictResolveRequest
+):
+    try:
+        resolved = resolve_agent_skill_conflict(conflict_id, req.resolution)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if not resolved:
+        raise HTTPException(status_code=404, detail="Conflict not found")
+    return resolved
+
+
+@app.delete("/api/agent-skill-conflicts/{conflict_id}")
+def api_delete_agent_skill_conflict(conflict_id: int):
+    if not delete_agent_skill_conflict(conflict_id):
+        raise HTTPException(status_code=404, detail="Conflict not found")
+    return {"ok": True}
+
+
+@app.get("/api/agent-skill-tasks")
+def api_list_agent_skill_tasks(
+    skill_id: Optional[int] = None,
+    unassigned: bool = False,
+    status: Optional[str] = None,
+):
+    try:
+        return list_agent_skill_tasks(
+            skill_id=skill_id, unassigned_only=unassigned, status=status
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/api/agent-skill-tasks/{task_id}")
+def api_get_agent_skill_task(task_id: int):
+    t = get_agent_skill_task(task_id)
+    if not t:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return t
+
+
+@app.post("/api/agent-skill-tasks", status_code=201)
+def api_create_agent_skill_task(req: AgentSkillTaskCreateRequest):
+    try:
+        return create_agent_skill_task(
+            title=req.title,
+            description=req.description,
+            status=req.status,
+            skill_id=req.skill_id,
+            linked_task_type=req.linked_task_type,
+            linked_task_id=req.linked_task_id,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.put("/api/agent-skill-tasks/{task_id}")
+def api_update_agent_skill_task(task_id: int, req: AgentSkillTaskUpdateRequest):
+    fields_set = req.model_fields_set
+    try:
+        t = update_agent_skill_task(
+            task_id,
+            title=req.title if "title" in fields_set else None,
+            description=req.description if "description" in fields_set else None,
+            status=req.status if "status" in fields_set else None,
+            skill_id=req.skill_id if "skill_id" in fields_set else ...,
+            linked_task_type=req.linked_task_type if "linked_task_type" in fields_set else ...,
+            linked_task_id=req.linked_task_id if "linked_task_id" in fields_set else ...,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if not t:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return t
+
+
+@app.delete("/api/agent-skill-tasks/{task_id}")
+def api_delete_agent_skill_task(task_id: int):
+    if not delete_agent_skill_task(task_id):
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"ok": True}
 
 
 # ── Scripts ───────────────────────────────────────────────────────────────

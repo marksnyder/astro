@@ -7,6 +7,7 @@ import DiagramsPanel, { DiagramEditorView } from './DiagramsPanel'
 import TablesPanel, { TableEditorView } from './TablesPanel'
 import AgentTasksPanel from './AgentTasksPanel'
 import PythonTasksPanel from './PythonTasksPanel'
+import AgentSkillsPanel from './AgentSkillsPanel'
 import ScriptsPanel, { ScriptEditorView } from './ScriptsPanel'
 import CategoryTree from './CategoryTree'
 import ChatBackground from './ChatBackground'
@@ -1789,6 +1790,15 @@ function App() {
     setActiveTabId(tabId)
   }, [])
 
+  const openAgentSkillsTab = useCallback(() => {
+    const tabId = 'agent-skills'
+    setTabs(prev => {
+      if (prev.find(t => t.id === tabId)) return prev
+      return [...prev, { id: tabId, type: 'agent-skills', title: 'Agent Skills', closable: true }]
+    })
+    setActiveTabId(tabId)
+  }, [])
+
   const openMarkdownTab = useCallback((markdown) => {
     const key = markdown._new ? 'new' : markdown.id
     const tabId = `markdown-${key}`
@@ -2313,6 +2323,19 @@ function App() {
               </svg>
               <span>Agent Tasks</span>
             </button>
+            <button
+              type="button"
+              className={`header-agent-tasks-btn ${activeTab?.type === 'agent-skills' ? 'active' : ''}`}
+              onClick={openAgentSkillsTab}
+              title="Open Agent Skills Registry"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                <path d="M2 17l10 5 10-5" />
+                <path d="M2 12l10 5 10-5" />
+              </svg>
+              <span>Agent Skills</span>
+            </button>
             {activeTab?.type === 'markdown' && (
               <div className="markdown-mode-toggle">
                 <button className={`markdown-mode-btn ${markdownViewMode === 'edit' ? 'active' : ''}`} onClick={() => setMarkdownViewMode('edit')}>Edit</button>
@@ -2641,6 +2664,8 @@ function App() {
             <AgentTasksPanel universeId={currentUniverseId} />
           ) : activeTab?.type === 'python-tasks' ? (
             <PythonTasksPanel universeId={currentUniverseId} onEditScript={openScriptTab} />
+          ) : activeTab?.type === 'agent-skills' ? (
+            <AgentSkillsPanel />
           ) : null}
           {tabs.filter(t => t.type === 'links-canvas').map(tab => (
             <div
