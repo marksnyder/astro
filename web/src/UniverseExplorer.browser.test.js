@@ -62,6 +62,21 @@ async function readingTree(t) {
   return {page,card}
 }
 
+test('hover survives an overlapping minimap and exits beyond the visible card', {skip:!chromium}, async t => {
+  const {page,card} = await readingTree(t)
+  const box = await card.boundingBox()
+  const x = box.x + box.width - 60, y = box.y + 100
+  // Move the real overlay into the card without depending on viewport dimensions.
+  await page.locator('.city-minimap').evaluate((map,[x,y]) => {
+    Object.assign(map.style,{position:'fixed',left:x+'px',top:y+'px',bottom:'auto',right:'auto'})
+  },[x,y])
+  await page.mouse.move(x+20,y+20,{steps:8})
+  await page.waitForTimeout(300)
+  assert.deepEqual(await card.boundingBox(),box)
+  await page.mouse.move(x+90,y+20)
+  await page.waitForSelector('[data-reading]',{state:'detached'})
+})
+
 test('scrolling and crossing the flyout gap preserve focus until leaving the tree', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
   await page.mouse.wheel(0,210)

@@ -10,8 +10,36 @@ export function enableHoverReading(viewport, zoom, collapseTree) {
   const root = target => target?.closest?.('.city-world > .city-district')
   let exitTimer, timer, candidate, reading, held, x, y
 
-  function clear() {
+  // A scrollbar, pinned sibling or HUD control can receive the event even
+  // when the pointer is still inside the enlarged card or one of its flyouts.
+  function inside(target, px, py) {
+    if (!candidate?.isConnected) return false
+    if (candidate.contains(target)) return true
+    function covers(node) {
+      const r = node.getBoundingClientRect()
+      return px >= r.left && px < r.right && py >= r.top && py < r.bottom
+    }
+    if (!covers(viewport)) return false
+    if (covers(candidate)) return true
+    return Array.from(candidate.querySelectorAll('.is-nested.is-expanded')).some(node =>
+      covers(node) && getComputedStyle(node).visibility === 'visible')
+  }
+
+  function cancelExit() {
     clearTimeout(exitTimer)
+    exitTimer = null
+  }
+
+  function scheduleExit() {
+    if (exitTimer != null) return
+    exitTimer = setTimeout(() => {
+      exitTimer = null
+      if (!held && !inside(document.elementFromPoint(x, y), x, y)) clear()
+    }, 160)
+  }
+
+  function clear() {
+    cancelExit()
     if (candidate && !candidate.hasAttribute('data-focus-pin')) collapseTree(candidate)
     clearTimeout(timer)
     candidate = null
@@ -23,12 +51,9 @@ export function enableHoverReading(viewport, zoom, collapseTree) {
     if (event.pointerType !== 'mouse' || event.buttons || held) return
     x = event.clientX
     y = event.clientY
-    const card = root(event.target)
-    if (card === candidate && card) {
-      clearTimeout(exitTimer)
-      return
-    }
-    if (candidate && !card) return
+    if (inside(event.target, x, y)) return cancelExit()
+    const card = viewport.contains(event.target) ? root(event.target) : null
+    if (candidate && !card) return scheduleExit()
     clear()
     if (!card || card.hasAttribute('data-focus-pin')) return
     candidate = card
@@ -49,18 +74,17 @@ export function enableHoverReading(viewport, zoom, collapseTree) {
 
   function release(event) {
     if (event.type !== 'pointerup' || (held && (reading?.classList.contains('is-dragging-category') ||
-        !reading?.contains(document.elementFromPoint(event.clientX, event.clientY))))) clear()
+        !inside(document.elementFromPoint(event.clientX, event.clientY), event.clientX, event.clientY)))) clear()
     held = false
   }
-  viewport.addEventListener('pointermove', move, options)
-  viewport.addEventListener('pointerout', event => {
-    if (held || !candidate || candidate.contains(event.relatedTarget)) return
-    clearTimeout(exitTimer)
-    exitTimer = setTimeout(() => {
-      if (!held && !candidate?.contains(document.elementFromPoint(x, y))) clear()
-    }, 160)
+  // Continue tracking across overlays outside the viewport's DOM subtree.
+  window.addEventListener('pointermove', move, options)
+  window.addEventListener('pointerout', event => {
+    if (held || !candidate || event.pointerType !== 'mouse') return
+    if (!event.relatedTarget) return clear()
     x = event.clientX
     y = event.clientY
+    if (!inside(event.relatedTarget, x, y)) scheduleExit()
   }, options)
   viewport.addEventListener('pointerdown', event => {
     clearTimeout(timer)
