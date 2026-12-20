@@ -46,6 +46,35 @@ async function desktop(t) {
   return page
 }
 
+test('pin, reopen and delete without leaving the workspace', {skip:!chromium}, async t => {
+  const page = await desktop(t)
+  let deleted = false, pinned = false
+  await page.route('**/api/explorer?universe_id=1', route => route.fulfill({json:deleted ? [] : [{type:'markdown',id:1,title:'Note 1',pinned}]}))
+  await page.route('**/api/explorer/pin?universe_id=1', route => {
+    pinned = route.request().postDataJSON().pinned
+    return route.fulfill({json:{ok:true}})
+  })
+  await page.route('**/api/explorer/delete?universe_id=1', route => {
+    deleted = route.request().method() === 'DELETE'
+    return route.fulfill({json:{id:1,title:'Note 1'}})
+  })
+  const more = page.getByLabel('Actions for Note 1')
+  await more.click()
+  await page.getByText('Pin to header',{exact:true}).click()
+  await page.locator('.pinned-tab').click()
+  await page.locator('.workspace-tab.active').getByText('Note 1').waitFor()
+  await more.click()
+  await page.locator('.item-menu').getByText('Delete markdown').click()
+  assert.equal(deleted,false)
+  page.once('dialog', d => d.accept())
+  await more.click()
+  await page.locator('.item-menu').getByText('Delete markdown').click()
+  await page.locator('.ue-item').waitFor({state:'detached'})
+  assert.equal(deleted,true)
+  assert.equal(await page.locator('.pinned-tab').count(),0)
+  assert.equal(await page.locator('.workspace-tab').getByText('Note 1').count(),0)
+})
+
 test('desktop switches to Canvas over the destination editor', {skip:!chromium}, async t => {
   const page = await desktop(t)
   await page.locator('.workspace-tab').getByText('Canvas').click()

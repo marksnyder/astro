@@ -13,7 +13,7 @@ function formatSize(bytes) {
 
 const ACCEPTED = '.pdf,.docx,.doc,.pptx,.xlsx,.xls,.txt,.md,.csv'
 
-function ArchivePanel({ categories, universeId, universes, onLoaded }) {
+function ArchivePanel({ categories, universeId, universes, onLoaded, refreshKey }) {
   const [docs, setDocs] = useState([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
@@ -36,7 +36,7 @@ function ArchivePanel({ categories, universeId, universes, onLoaded }) {
       })
   }, [onLoaded, universeId])
 
-  useEffect(() => { fetchDocs() }, [fetchDocs])
+  useEffect(() => { fetchDocs() }, [fetchDocs, refreshKey])
 
   const openDoc = useCallback((doc) => {
     const viewable = ['pdf', 'xlsx', 'xls']

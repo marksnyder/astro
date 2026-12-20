@@ -143,10 +143,24 @@ export default function useDesk(uid, home, setQuickView, initialView) {
     const key = itemKey(item)
     setFavorites(prev => prev.includes(key) ? prev.filter(k => k !== key) : [key, ...prev])
   }
+  function forget(item) {
+    const key = itemKey(item)
+    setItems(prev => prev.filter(i => itemKey(i) !== key))
+    setFavorites(prev => prev.filter(k => k !== key))
+    setRecent(prev => prev.filter(k => k !== key))
+    delete scroll.current[key]
+    setTabs(prev => {
+      const removed = prev.filter(t => t.type === item.type && (t.data?.id ?? t.itemId) === item.id)
+      if (!removed.length) return prev
+      setActiveTabId(id => removed.some(t => t.id === id) ? home.id : id)
+      return prev.filter(t => !removed.includes(t))
+    })
+    onRefresh()
+  }
   function keep(id) {
     if (tabs.some(t => t.id === id && t.preview)) setTabs(prev => prev.map(t => t.id === id ? {...t, preview:false} : t))
   }
   return {tabs, setTabs, activeTabId, setActiveTabId, activeTab, markdownViewMode, setMarkdownViewMode,
-    error, setError, keep, container, recordScroll,
+    error, setError, keep, forget, container, recordScroll,
     explorer:{universeId:uid, items, active, onOpen, onFavorite, favorites, recent, categoryId, onCategory, createType, onCreate, onRefresh}}
 }

@@ -21,6 +21,7 @@ export default function LinksCanvasTab({
   universeId,
   universes,
   categories,
+  refreshKey,
   offeredLink = null,
   onOfferHandled,
   onSyncChange,
@@ -72,7 +73,7 @@ export default function LinksCanvasTab({
     return () => {
       cancelled = true
     }
-  }, [universeId])
+  }, [universeId, refreshKey])
 
   const openSaveModal = useCallback(() => {
     setEditingLink(null)

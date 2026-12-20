@@ -174,29 +174,53 @@ def get_universe_markdown_ids(uid: int) -> list[int]:
     return [r["id"] for r in rows]
 
 
+_PIN_TARGETS = {
+    'markdown': 'markdowns', 'link': 'links', 'table': 'tables_',
+    'diagram': 'diagrams', 'script': 'scripts', 'document': 'document_meta',
+}
+
+
+def set_header_pin(universe_id: int, kind: str, item_id: str, pinned: bool) -> bool:
+    table = _PIN_TARGETS.get(kind)
+    if not table:
+        return False
+    key = 'path' if kind == 'document' else 'id'
+    conn = _get_conn()
+    try:
+        with conn:
+            return conn.execute(
+                f'UPDATE {table} SET pinned = ? WHERE {key} = ? AND universe_id = ?',
+                (int(pinned), item_id, universe_id),
+            ).rowcount == 1
+    finally:
+        conn.close()
+
+
 def list_explorer_items(universe_id: int) -> list[dict]:
     """Project only navigation fields; document paths are their stable IDs."""
     conn = _get_conn()
     try:
         rows = conn.execute("""
-            SELECT 'markdown' AS type, id, title, category_id, updated_at FROM markdowns WHERE universe_id = ?1
-            UNION ALL SELECT 'script', id, title, category_id, updated_at FROM scripts WHERE universe_id = ?1
-            UNION ALL SELECT 'diagram', id, title, category_id, updated_at FROM diagrams WHERE universe_id = ?1
-            UNION ALL SELECT 'table', id, title, category_id, updated_at FROM tables_ WHERE universe_id = ?1
+            SELECT 'markdown' AS type, id, title, category_id, updated_at, pinned FROM markdowns WHERE universe_id = ?1
+            UNION ALL SELECT 'script', id, title, category_id, updated_at, pinned FROM scripts WHERE universe_id = ?1
+            UNION ALL SELECT 'diagram', id, title, category_id, updated_at, pinned FROM diagrams WHERE universe_id = ?1
+            UNION ALL SELECT 'table', id, title, category_id, updated_at, pinned FROM tables_ WHERE universe_id = ?1
         """, (universe_id,))
         items = [dict(row) for row in rows]
         links = conn.execute(
-            "SELECT id, title, category_id, updated_at, url FROM links WHERE universe_id = ?",
+            "SELECT id, title, category_id, updated_at, url, pinned FROM links WHERE universe_id = ?",
             (universe_id,),
         )
         items.extend(dict(row, type="link") for row in links)
 
-        for path, category_id in conn.execute(
-            "SELECT path, category_id FROM document_meta WHERE universe_id = ?", (universe_id,)
+        for path, category_id, pinned in conn.execute(
+            "SELECT path, category_id, pinned FROM document_meta WHERE universe_id = ?", (universe_id,)
         ):
             name = Path(path).name
             items.append(dict(type="document", id=path, name=name, title=name,
-                              category_id=category_id, updated_at=None))
+                              category_id=category_id, updated_at=None, pinned=pinned))
+        for item in items:
+            item["pinned"] = bool(item["pinned"])
         return items
     finally:
         conn.close()

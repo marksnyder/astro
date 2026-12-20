@@ -19,6 +19,19 @@ class ExplorerTest(unittest.TestCase):
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
 
+    def test_delete_rechecks_universe_and_kind(self):
+        note = db.create_markdown('Keep', 'text', universe_id=1)
+        def remove(uid, kind):
+            return self.client.request('DELETE', f'/api/explorer/delete?universe_id={uid}',
+                                       json=dict(kind=kind, item_id=str(note.id))).status_code
+        self.assertEqual(remove(2, 'markdown'), 404)
+        self.assertEqual(remove(1, 'unknown'), 404)
+        self.assertIsNotNone(db.get_markdown(note.id))
+        with patch('src.api.schedule_markdown_delete') as schedule:
+            self.assertEqual(remove(1, 'markdown'), 200)
+            schedule.assert_called_once_with(note.id)
+        self.assertIsNone(db.get_markdown(note.id))
+
     def test_scoped_metadata_for_all_types_without_payload_reads(self):
         uid = db.create_universe('Work').id
         for universe_id in (1, uid):
@@ -48,6 +61,15 @@ class ExplorerTest(unittest.TestCase):
                                        ('table', table), ('link', link)]]
         expected.append(dict(type='document', id=path, title='Guide.pdf', name='Guide.pdf',
                              category_id=None, updated_at=None))
-        self.assertCountEqual(response.json(), expected)
+        self.assertCountEqual(response.json(), [dict(x, pinned=False) for x in expected])
+        for item in expected:
+            payload = dict(kind=item['type'], item_id=str(item['id']), pinned=True)
+            self.assertEqual(self.client.put('/api/explorer/pin?universe_id=1', json=payload).status_code, 404)
+            self.assertEqual(self.client.put(f'/api/explorer/pin?universe_id={uid}', json=payload).status_code, 200)
+        self.assertTrue(all(x['pinned'] for x in self.client.get(f'/api/explorer?universe_id={uid}').json()))
+        self.assertFalse(db.get_link(link.id).synced)
+        payload['pinned'] = False
+        self.assertEqual(self.client.put(f'/api/explorer/pin?universe_id={uid}', json=payload).status_code, 200)
+        self.assertFalse(db.get_document_pinned(path))
         self.assertLessEqual(len(queries), 6)
         self.assertNotRegex(' '.join(queries).lower(), r'\*|\b(body|source|data|columns|search_text|table_rows)\b')

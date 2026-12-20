@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatCategoryHierarchyLabel, getCategoryAncestorChain } from './categoryHierarchy'
 import { createItem } from './explorerCreate'
 import CategoryCanvas from './categoryCanvas/CategoryCanvas'
@@ -12,7 +12,41 @@ const keyOf = item => item && `${item.type}:${item.id}`
 const labels = { markdown: 'Markdown', document: 'Document', link: 'Link', diagram: 'Diagram', table: 'Table', script: 'Script' }
 const types = Object.keys(labels)
 
-function Row({ item, active, onOpen, favorites, onFavorite }) {
+function ItemMenu({item, onPin, onDelete, onBrowse, canvas = false}) {
+  const menu = useRef(null)
+  const trigger = useRef(null)
+  const [open, setOpen] = useState(false)
+  function show(event) {
+    event.stopPropagation()
+    setOpen(value => !value)
+  }
+  useLayoutEffect(() => {
+    if (!open) return
+    const rect = trigger.current.getBoundingClientRect()
+    const el = menu.current
+    el.showPopover()
+    el.style.left = `${Math.max(4, Math.min(innerWidth - el.offsetWidth - 4, rect.right - el.offsetWidth))}px`
+    el.style.top = `${rect.bottom + el.offsetHeight < innerHeight ? rect.bottom : Math.max(4, rect.top - el.offsetHeight)}px`
+    el.querySelector('button').focus()
+  }, [open])
+  function run(fn) {
+    setOpen(false)
+    trigger.current.focus()
+    fn()
+  }
+  return <>
+    <button ref={trigger} className={canvas ? 'city-item-action' : 'ue-more'} aria-label={`Actions for ${item.title}`}
+      aria-expanded={open} title="Item actions" onClick={show}>•••</button>
+    {open && <div className="item-menu" ref={menu} popover="auto" onToggle={e => setOpen(e.newState === 'open')}
+      onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+      <button onClick={() => run(() => onPin(item))}>{item.pinned ? 'Unpin from header' : 'Pin to header'}</button>
+      <button onClick={() => run(() => onBrowse(item.type))}>Browse {labels[item.type]}s</button>
+      <button className="item-delete" onClick={() => run(() => onDelete(item))}>Delete {item.type}</button>
+    </div>}
+  </>
+}
+
+function Row({ item, active, onOpen, favorites, onFavorite, ...actions }) {
   const starred = favorites.includes(keyOf(item))
   return <div className="ue-row">
     <button className="ue-item" aria-current={keyOf(active) === keyOf(item) ? 'page' : undefined}
@@ -21,6 +55,7 @@ function Row({ item, active, onOpen, favorites, onFavorite }) {
     </button>
     <button aria-label={starred ? `Remove ${item.title} from favorites` : `Add ${item.title} to favorites`}
       onClick={() => onFavorite(item)}>{starred ? '★' : '☆'}</button>
+    <ItemMenu item={item} {...actions} />
   </div>
 }
 
@@ -91,8 +126,9 @@ export function UniverseCanvas(props) {
           const starred = stars.has(keyOf(item))
           return <CanvasItemRow key={node.id} {...style} node={{...node,item}} title={item.title}
             subtitle={labels[item.type]} onOpen={props.onOpen}
-            actions={<ActionIconButton title={starred ? `Remove ${item.title} from favorites` : `Add ${item.title} to favorites`}
-              onClick={() => props.onFavorite(item)}>{starred ? '★' : '☆'}</ActionIconButton>} />
+            actions={<><ActionIconButton title={starred ? `Remove ${item.title} from favorites` : `Add ${item.title} to favorites`}
+              onClick={() => props.onFavorite(item)}>{starred ? '★' : '☆'}</ActionIconButton>
+              <ItemMenu {...props} item={item} canvas /></>} />
         }} />
     </div>
   </div>
@@ -235,7 +271,10 @@ function Explorer(props) {
         <option value="">All types</option>
         {types.map(type => <option key={type} value={type}>{labels[type]}s</option>)}
       </select>
-      {filter && <button onClick={() => props.onBrowse(filter)}>Browse {labels[filter]}s</button>}
+      {filter ? <button onClick={() => props.onBrowse(filter)}>Browse {labels[filter]}s</button> :
+        <details className="ue-browse"><summary>Browse by type</summary>
+          {types.map(type => <button key={type} onClick={() => props.onBrowse(type)}>{labels[type]}s</button>)}
+        </details>}
       <button onClick={() => props.onBrowse('categories')}>Manage categories</button>
       <Branches nodes={tree(props.categories, visible)} context={props} />
       {!visible.length && <p>No items</p>}

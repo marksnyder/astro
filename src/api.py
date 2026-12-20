@@ -101,6 +101,7 @@ from src.scripts import (
 from src.ingest import SUPPORTED_EXTENSIONS, chunk_documents, load_document
 from src.markdowns import (
     list_explorer_items,
+    set_header_pin,
     IMAGES_DIR,
     agent_task_to_dict,
     add_markdown_image,
@@ -796,6 +797,37 @@ def api_serve_markdown_image(filename: str):
 
 
 # ── Documents (archive) ──────────────────────────────────────────────────
+
+
+class ExplorerTarget(BaseModel):
+    kind: str
+    item_id: str
+
+
+class HeaderPin(ExplorerTarget):
+    pinned: bool
+
+
+@app.delete("/api/explorer/delete")
+def api_delete_explorer_item(universe_id: int, target: ExplorerTarget):
+    # Recheck the selection against current membership before delegating to
+    # the existing handlers (image, file, task and search-index cleanup).
+    handlers = {
+        "markdown": api_delete_markdown, "document": api_delete_document,
+        "diagram": api_delete_diagram, "table": api_delete_table,
+        "link": api_delete_link, "script": api_delete_script,
+    }
+    for item in list_explorer_items(universe_id):
+        if item["type"] == target.kind and str(item["id"]) == target.item_id:
+            return handlers[target.kind](item["id"])
+    raise HTTPException(status_code=404, detail="Item not found in this Universe")
+
+
+@app.put("/api/explorer/pin")
+def api_header_pin(universe_id: int, pin: HeaderPin):
+    if not set_header_pin(universe_id, pin.kind, pin.item_id, pin.pinned):
+        raise HTTPException(status_code=404, detail="Item not found in this Universe")
+    return {"ok": True}
 
 
 @app.get("/api/explorer")

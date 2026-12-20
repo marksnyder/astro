@@ -1839,7 +1839,7 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false)
   const [pendingLinkOffer, setPendingLinkOffer] = useState(null)
 
-  const { container, recordScroll, keep, error:deskError, setError:setDeskError, tabs, setTabs, activeTabId, setActiveTabId, activeTab, markdownViewMode, setMarkdownViewMode, explorer } = useDesk(currentUniverseId, DASHBOARD_TAB, setQuickView, initialView)
+  const { container, recordScroll, keep, forget, error:deskError, setError:setDeskError, tabs, setTabs, activeTabId, setActiveTabId, activeTab, markdownViewMode, setMarkdownViewMode, explorer } = useDesk(currentUniverseId, DASHBOARD_TAB, setQuickView, initialView)
   const switchUniverse = useCallback((uid, result) => {
     navigate(uid, result, activeTabId === 'canvas' || activeTabId === 'dashboard' ? activeTabId : null)
   }, [navigate, activeTabId])
@@ -2280,7 +2280,43 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
 
   const onBrowse = type => type === 'link' ? openLinksCanvasTab() :
     openBrowserTab(type === 'document' ? 'archive' : type === 'categories' ? type : `${type}s`)
-  const explorerProps = {...explorer, categories, onBrowse}
+  const [refreshKeys, setRefreshKeys] = useState({})
+  const pendingItems = useRef(new Set())
+  async function changeItem(item, remove) {
+    const key = itemKey(item)
+    if (pendingItems.current.has(key)) return
+    const warnings = {
+      script:' Scheduled Python tasks using this script will also be deleted.',
+      table:' All rows will also be deleted.',
+      document:' This removes the file and its search index.',
+      markdown:' This also removes attached images and linked tasks.',
+    }
+    const name = item.type === 'document' ? item.id : item.title || 'Untitled'
+    if (remove && !window.confirm(`Permanently delete ${item.type} “${name}”?${warnings[item.type] || ''}`)) return
+    pendingItems.current.add(key)
+    try {
+      const response = await fetch(`/api/explorer/${remove ? 'delete' : 'pin'}?universe_id=${currentUniverseId}`, {
+        method: remove ? 'DELETE' : 'PUT', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({kind:item.type, item_id:String(item.id), ...(!remove && {pinned:!item.pinned})}),
+      })
+      if (!response.ok) throw Error()
+      if (remove) {
+        forget(item)
+        setQuickView(prev => prev?.type === 'doc' && item.type === 'document' && prev.path === item.id ? null : prev)
+        const refresh = {markdown:setMarkdownRefreshKey, script:setScriptRefreshKey, table:setTableRefreshKey, diagram:setDiagramRefreshKey}[item.type]
+        if (refresh) refresh(n => n + 1)
+        else setRefreshKeys(prev => ({...prev, [item.type]:(prev[item.type] || 0) + 1}))
+      } else explorer.onRefresh()
+    } catch {
+      setDeskError(`Could not ${remove ? 'delete' : 'update pin for'} “${name}”. Refresh and try again.`)
+    } finally {
+      pendingItems.current.delete(key)
+    }
+  }
+  const onPin = item => changeItem(item, false)
+  const onDelete = item => changeItem(item, true)
+  const pinned = items.filter(item => item.pinned)
+  const explorerProps = {...explorer, categories, onBrowse, onPin, onDelete}
   const goHome = () => switchToTab('dashboard')
   const starred = active && favorites.includes(itemKey(active))
   const commands = [
@@ -2422,6 +2458,12 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
             </a>
           </div>
         </div>
+        {pinned.length > 0 && <div className="header-ribbon header-ribbon-pinned">
+          <nav className="pinned-ribbon" aria-label="Pinned items">
+            {pinned.map(item => <button key={itemKey(item)} className="pinned-tab" title={`${item.type}: ${item.title}`}
+              onClick={() => onOpen(item)}><small>{item.type}</small><span className="pinned-tab-label">{item.title || 'Untitled'}</span></button>)}
+          </nav>
+        </div>}
       </header>
 
       <div className="app-body">
@@ -2489,7 +2531,9 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
             <button onClick={() => onFavorite(active)} aria-label="Favorite" aria-pressed={!!starred}>{starred ? '★' : '☆'}</button>
             <RelatedLinks />
             <button onClick={() => setGlobalSearchOpen(true)}>Search</button>
-            <details><summary>Actions</summary><div>
+            <details key={itemKey(active)}><summary>Actions</summary><div onClick={e => { e.currentTarget.parentElement.open = false }}>
+              <button onClick={() => onPin(active)}>{active.pinned ? 'Unpin from header' : 'Pin to header'}</button>
+              <button className="item-delete" onClick={() => onDelete(active)}>Delete {active.type}</button>
               <button onClick={() => onCreate(active.type)}>New {active.type}</button>
               <button onClick={() => onBrowse(active.type)}>Browse {active.type}s</button>
               <button onClick={() => closeTab(activeTabId)}>Close tab</button>
@@ -2514,7 +2558,7 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
                 />
               )}
               {tab.type === 'browser-archive' && (
-                <ArchivePanel
+                <ArchivePanel refreshKey={refreshKeys.document}
                   categories={categories}
                   universeId={currentUniverseId}
                   universes={universes}
@@ -2645,7 +2689,7 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
               className={`workspace-links-canvas-panel ${tab.id !== activeTabId ? 'workspace-links-canvas-panel-hidden' : ''}`}
               aria-hidden={tab.id !== activeTabId}
             >
-              <LinksCanvasTab
+              <LinksCanvasTab refreshKey={refreshKeys.link}
                 universeId={currentUniverseId}
                 universes={universes}
                 categories={categories}
