@@ -3,6 +3,9 @@ import { formatCategoryHierarchyLabel, getCategoryAncestorChain } from './catego
 import { createItem } from './explorerCreate'
 import CategoryCanvas from './categoryCanvas/CategoryCanvas'
 import { CanvasItemRow, ActionIconButton } from './categoryCanvas/CanvasItemRow'
+import {LinkedMarkdown} from './WorkspaceLinks'
+import CanvasWidgetEditor from './CanvasWidgetEditor'
+import useCanvasWidgets from './useCanvasWidgets'
 import './UniverseExplorer.css'
 
 const keyOf = item => item && `${item.type}:${item.id}`
@@ -26,29 +29,43 @@ export function UniverseCanvas(props) {
   const resolve = keys => [...new Set(keys)].map(key => index.get(key)).filter(Boolean)
   const modified = props.items.filter(item => Number.isFinite(Date.parse(item.updated_at)))
     .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, 6)
-  const storage = `astro:canvas:positions:${props.universeId}`
-  const [positions, setPositions] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(storage)) || {} } catch { return {} }
-  })
+  const {state, busy, error, save} = useCanvasWidgets(props.universeId)
+  const positions = state?.positions ?? {}
+  const [menu, setMenu] = useState(false)
+  const [editing, setEditing] = useState(null)
   const [generation, setGeneration] = useState(0)
   const [query, setQuery] = useState('')
-  const sections = [
+  const activity = [
     {id:'stars', name:'Favorites', emoji:'★', rows:resolve(props.favorites), hint:'Star an item to add it here'},
     {id:'views', name:'Recently viewed', emoji:'◷', rows:resolve(props.recent).slice(0, 6), hint:'Open an item to see it here'},
     {id:'changes', name:'Recently modified', emoji:'✎', rows:modified, hint:'No changes yet'},
   ]
+  const sections = activity.filter(section => !state || state.widgets.some(w => w.tag === section.id && w.visible))
   const rows = sections.flatMap(({id, rows, hint}) => rows.length
     ? rows.map(item => ({group:id, item})) : [{group:id, hint}])
-  const stars = new Set(props.favorites)
-  function save(next) {
-    setPositions(next)
-    try { localStorage.setItem(storage, JSON.stringify(next)) } catch { /* Session only */ }
+  const custom = new Map()
+  for (const widget of state?.widgets ?? []) {
+    if (widget.builtin || !widget.visible) continue
+    custom.set(widget.tag, widget)
+    sections.push({id:widget.tag, name:widget.title, emoji:'✎'})
+    rows.push({group:widget.tag, widget, hint:widget.title})
   }
+  const stars = new Set(props.favorites)
   return <div className="universe-canvas">
     <div className="canvas-tools">
       <input type="search" placeholder="Highlight title or type" aria-label="Highlight on canvas" value={query} onChange={e => setQuery(e.target.value)} />
-      <button onClick={() => { save({}); setGeneration(n => n + 1) }}>Auto-arrange</button>
+      <button disabled={!state} aria-expanded={menu} onClick={() => setMenu(!menu)}>Widgets</button>
+      <button disabled={!state || !!editing} onClick={() => setEditing({title:'', body:''})}>+ Widget</button>
+      <button disabled={!state || busy} onClick={() => save({action:'reset'})}>Auto-arrange</button>
+      {error && <span role="alert">{error}</span>}
     </div>
+    {editing && <CanvasWidgetEditor widget={editing} current={state.widgets.find(w => w.tag === editing.tag)}
+      close={() => setEditing(null)} busy={busy} save={save} />}
+    {menu && <div className="canvas-choices">
+      {state.widgets.map(w => <label key={w.tag}><input type="checkbox" checked={w.visible} disabled={busy}
+        onChange={e => save({action:'visibility',tag:w.tag,visible:e.target.checked})} />{w.title}</label>)}
+    </div>}
+
     <div style={{position:'relative', flex:1}}>
       <CategoryCanvas key={generation} universeId={props.universeId} contentType="universe"
         categories={[...sections, ...props.categories]} items={[...rows, ...props.items.map(item => ({item}))]}
@@ -57,8 +74,17 @@ export function UniverseCanvas(props) {
         getItemTitle={row => row.item?.title ?? row.hint}
         getItemSearchText={row => row.item ? `${row.item.title} ${row.item.type}` : row.hint}
         query={query} positionMap={positions} uncategorizedPos={positions.uncategorized}
-        onMoveCategory={(id,x,y) => save({...positions, [id]:{x,y}})}
+        onMoveCategory={async (tag,x,y) => { if (!await save({action:'move',tag,x,y})) setGeneration(n => n+1) }}
+        renderCategoryActions={category => {
+          const widget = custom.get(category.id)
+          return widget && <button className="canvas-edit" aria-label={`Edit ${widget.title}`} disabled={!!editing}
+            onClick={() => setEditing(widget)}>Edit</button>
+        }}
         renderItem={({node, ...style}) => {
+          const widget = node.item.widget
+          if (widget) return <div className="canvas-note markdown-body" key={node.id} style={{height:node.height}} onPointerDown={e => e.stopPropagation()}>
+            <LinkedMarkdown>{widget.body || '_Empty widget_'}</LinkedMarkdown>
+          </div>
           const {item, hint} = node.item
           if (!item) return <span key={node.id} className="canvas-hint">{hint}</span>
           const starred = stars.has(keyOf(item))
@@ -116,7 +142,7 @@ function Folder({ node, context }) {
 }
 
 export function UniverseExplorer(props) {
-  return <Explorer key={props.universeId} {...props} />
+  return <Explorer {...props} />
 }
 
 function NewItem({ createType: type, categories, categoryId, universeId, onCreate, onOpen, onRefresh }) {
@@ -177,15 +203,17 @@ function NewItem({ createType: type, categories, categoryId, universeId, onCreat
 
 function Explorer(props) {
   const [menu, setMenu] = useState(false)
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useState(props.panel?.filter ?? '')
   const visible = filter ? props.items.filter(item => item.type === filter) : props.items
   const storageKey = `astro:explorer:${props.universeId}:collapsed`
   const [collapsed, setCollapsed] = useState(() => {
+    if (props.panel?.collapsed != null) return props.panel.collapsed
     try { return globalThis.localStorage?.getItem(storageKey) === 'true' } catch { return false }
   })
   function toggle() {
     setMenu(false)
     setCollapsed(!collapsed)
+    props.setPanel?.({collapsed:!collapsed, filter})
     try { localStorage.setItem(storageKey, String(!collapsed)) } catch { /* Storage disabled */ }
   }
   return <aside className="ue-panel" aria-label="Explorer" data-collapsed={collapsed}>
@@ -202,7 +230,7 @@ function Explorer(props) {
     </header>
     {types.includes(props.createType) && <NewItem key={props.createType} {...props} />}
     <nav hidden={collapsed}>
-      <select aria-label="Filter by type" value={filter} onChange={e => setFilter(e.target.value)}>
+      <select aria-label="Filter by type" value={filter} onChange={e => { setFilter(e.target.value); props.setPanel?.({collapsed, filter:e.target.value}) }}>
         <option value="">All types</option>
         {types.map(type => <option key={type} value={type}>{labels[type]}s</option>)}
       </select>

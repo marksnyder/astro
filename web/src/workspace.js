@@ -23,7 +23,7 @@ export function snapshot(tabs, id) {
   return result
 }
 
-export function restore(state, items) {
+export function restore(state, items, view) {
   const index = new Map(items.map(i => [itemKey(i), i]))
   const tabs = []
   let active = state.active === 'canvas' ? 'canvas' : 'dashboard'
@@ -34,7 +34,7 @@ export function restore(state, items) {
     tabs.push({ id, type: item.type, itemId: item.id, title: item.title, closable: true })
     if (key === state.active) active = id
   }
-  return { tabs, active }
+  return { tabs, active: view === 'dashboard' || view === 'canvas' ? view : active }
 }
 
 export function loadWorkspace(uid) {

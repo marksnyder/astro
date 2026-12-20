@@ -8,22 +8,35 @@ import { Buffer } from 'node:buffer'
 const require = createRequire(import.meta.url)
 let chromium
 try { chromium = require('playwright').chromium } catch { /* optional browser */ }
-async function mount(t) {
+async function mount(t, canvas = false) {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
   page.setDefaultTimeout(1500)
-  await page.route('http://fixture/', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
+  await page.route('http://fixture/', route => route.fulfill({ contentType: 'text/html', body: '<main style="display:flex;height:95vh"></main>' }))
+  if (canvas) {
+    const state = {initialized:true, positions:{}, widgets:[{tag:'stars', title:'Favorites', builtin:true, visible:true}]}
+    await page.route('**/api/canvas?universe_id=7', route => {
+      const cmd = route.request().postDataJSON()
+      if (cmd?.action === 'visibility') state.widgets[0].visible = cmd.visible
+      if (cmd?.action === 'upsert') state.widgets = [state.widgets[0], {...cmd, builtin:false, visible:true}]
+      if (cmd?.action === 'move') state.positions[cmd.tag] = {x:cmd.x,y:cmd.y}
+      if (cmd?.action === 'reset') state.positions = {}
+      if (cmd?.action === 'remove') state.widgets.pop()
+      return route.fulfill({json:state})
+    })
+  }
   await page.goto('http://fixture/')
   const result = await build({ write: false, bundle: true, jsx: 'automatic', outdir: 'out', stdin: {
     resolveDir: new URL('.', import.meta.url).pathname, loader: 'jsx', contents: `
     import {createRoot} from 'react-dom/client'
     import {useState} from 'react'
-    import {UniverseExplorer} from './UniverseExplorer'
+    import {UniverseExplorer, UniverseCanvas} from './UniverseExplorer'
     window.events = []
     function Fixture() {
       const [type, create] = useState(null)
       const [category, select] = useState(null)
+      if (${canvas}) return <UniverseCanvas universeId={7} items={[]} categories={[]} favorites={[]} recent={[]} />
       return <UniverseExplorer items={['markdown','script','document','diagram','table','link'].map(type => ({type,id:1,title:type+' title',category_id:2}))}
         categories={[{name:'Parent',id:1},{name:'Child',id:2,parent_id:1}]} universeId={7}
         createType={type} onCreate={create} categoryId={category} onCategory={select}
@@ -37,6 +50,50 @@ async function mount(t) {
   }
   return page
 }
+
+test('auto-arrange clears local drag overrides when server layout is reset', {skip:!chromium}, async t => {
+  const page = await mount(t,true)
+  const handle = page.locator('.city-district-landmark').first()
+  await page.getByText('+ Widget').waitFor()
+  await page.waitForFunction(() => !document.querySelector('.canvas-tools button').disabled)
+  const {x,y} = await handle.boundingBox()
+  await page.mouse.move(x+10,y+10)
+  await page.mouse.down()
+  await page.mouse.move(x+80,y+15,{steps:4})
+  await page.mouse.up()
+  assert.ok((await handle.boundingBox()).x > x+40)
+  await page.getByText('Auto-arrange').click()
+  await page.waitForFunction(() => document.querySelector('.city-district').style.left === '64px')
+})
+
+test('create, edit and delete a custom Markdown card', {skip:!chromium}, async t => {
+  const page = await mount(t, true)
+  await page.getByText('+ Widget',{exact:true}).click()
+  await page.getByLabel('Widget title').fill('Brief')
+  await page.getByLabel('Markdown content').fill('**Ready**')
+  await page.getByText('Save',{exact:true}).click()
+  await page.locator('.canvas-note strong').getByText('Ready').waitFor()
+  assert.ok((await page.locator('.canvas-note').boundingBox()).height >= 140)
+  await page.getByLabel('Edit Brief').click()
+  await page.getByLabel('Markdown content').fill('**Updated**')
+  await page.getByText('Save',{exact:true}).click()
+  await page.locator('.canvas-note strong').getByText('Updated').waitFor()
+  await page.getByLabel('Edit Brief').click()
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByText('Delete',{exact:true}).click()
+  await page.locator('.canvas-note').waitFor({state:'detached'})
+})
+
+test('hide and restore activity widgets without losing the controls on an empty canvas', {skip:!chromium}, async t => {
+  const page = await mount(t, true)
+  await page.getByRole('button',{name:'Widgets',exact:true}).click()
+  const box = page.getByRole('checkbox',{name:'Favorites'})
+  await box.click()
+  await page.locator('.city-empty').waitFor()
+  assert.equal(await box.isChecked(),false)
+  await box.click()
+  await page.locator('.city-district-landmark').waitFor()
+})
 
 test('filter by type, collapse folders, preview then pin and browse manager', {skip: !chromium}, async t => {
   const page = await mount(t)

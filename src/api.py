@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from src.backup import create_backup, estimate_backup_size, restore_backup
+from src.canvas import CanvasAction, canvas_state
 from src.dashboard import (
     create_dashboard_markdown_link,
     create_dashboard_widget,
@@ -2833,6 +2834,24 @@ class DashboardMarkdownLinkMoveRequest(BaseModel):
 class DashboardReorderRequest(BaseModel):
     universe_id: int = 1
     items: list[dict]
+
+
+@app.get("/api/canvas")
+def api_get_canvas(universe_id: int = 1):
+    try:
+        return canvas_state(universe_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.post("/api/canvas")
+def api_change_canvas(req: CanvasAction, universe_id: int = 1):
+    try:
+        return canvas_state(universe_id, req)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/dashboard/widgets")

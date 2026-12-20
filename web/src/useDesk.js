@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, useLayoutEffect } from 'react'
 import { editors, itemKey, loadWorkspace, openTab, restore, snapshot } from './workspace'
 
-export default function useDesk(uid, home, setQuickView) {
+export default function useDesk(uid, home, setQuickView, initialView) {
   const [saved] = useState(() => loadWorkspace(uid))
   const [tabs, setTabs] = useState([home, { id:'canvas', type:'canvas', title:'Canvas', closable:false }])
-  const [activeTabId, setActiveTabId] = useState(home.id)
+  const [activeTabId, setActiveTabId] = useState(initialView ?? home.id)
   const [items, setItems] = useState([])
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
@@ -46,14 +46,14 @@ export default function useDesk(uid, home, setQuickView) {
         setError('')
         if (first.current) {
           first.current = false
-          const restored = restore(saved, list)
+          const restored = restore(saved, list, initialView)
           setTabs(prev => [...prev, ...restored.tabs.filter(t => !prev.some(x => x.id === t.id))])
-          setActiveTabId(old => old === home.id ? restored.active : old)
+          setActiveTabId(old => old === (initialView ?? home.id) ? restored.active : old)
           setReady(true)
         }
       }).catch(() => { if (!controller.signal.aborted) setError('Could not load Explorer.') })
     return () => controller.abort()
-  }, [uid, revision, saved, home])
+  }, [uid, revision, saved, home, initialView])
 
   useEffect(() => {
     if (!ready) return

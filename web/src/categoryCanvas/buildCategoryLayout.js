@@ -79,7 +79,7 @@ export function buildItemNodes(items, getItemId, getItemTitle) {
 
   let y = LANDMARK_H + ITEM_PAD_Y
   const itemNodes = items.map((item) => {
-    const height = estimateItemCardHeight(getItemTitle?.(item))
+    const height = item.widget ? 180 : estimateItemCardHeight(getItemTitle?.(item))
     const node = {
       item,
       id: getItemId(item),

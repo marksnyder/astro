@@ -455,6 +455,13 @@ export default function CategoryCanvas({
       if (drag.moved) {
         setPositionOverrides((current) => ({ ...current, [drag.id]: finalPos }))
         await onMoveCategory?.(drag.id, finalPos.x, finalPos.y)
+        // Server-backed layouts must accept later MCP moves and resets.
+        if (contentType === 'universe') setPositionOverrides(current => {
+          if (current[drag.id] !== finalPos) return current
+          const next = {...current}
+          delete next[drag.id]
+          return next
+        })
       }
       return
     }

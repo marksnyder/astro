@@ -1812,7 +1812,10 @@ function UniverseRoot() {
   }, [])
 
   const [jump, setJump] = useState(null)
-  const switchUniverse = useCallback((uid, result = null) => {
+  const [panel, setPanel] = useState({})
+  const [initialView, setInitialView] = useState(null)
+  const switchUniverse = useCallback((uid, result = null, view = null) => {
+    setInitialView(view)
     setJump(result)
     setCurrentUniverseId(uid)
     fetch('/api/settings/selected_universe', {
@@ -1823,10 +1826,10 @@ function UniverseRoot() {
   }, [])
 
   if (!currentUniverseId) return <div className="app">Loading Universe…</div>
-  return <Workbench key={currentUniverseId} {...{currentUniverseId, universes, switchUniverse, fetchUniverses, jump}} />
+    return <Workbench key={currentUniverseId} {...{currentUniverseId, universes, switchUniverse, fetchUniverses, jump, initialView, panel, setPanel}} />
 }
 
-function Workbench({currentUniverseId, universes, switchUniverse, fetchUniverses, jump}) {
+function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetchUniverses, jump, initialView, panel, setPanel}) {
   const [categories, setCategories] = useState([])
   const [quickView, setQuickView] = useState(null)
   const [markdownRefreshKey, setMarkdownRefreshKey] = useState(0)
@@ -1836,7 +1839,10 @@ function Workbench({currentUniverseId, universes, switchUniverse, fetchUniverses
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false)
   const [pendingLinkOffer, setPendingLinkOffer] = useState(null)
 
-  const { container, recordScroll, keep, error:deskError, setError:setDeskError, tabs, setTabs, activeTabId, setActiveTabId, activeTab, markdownViewMode, setMarkdownViewMode, explorer } = useDesk(currentUniverseId, DASHBOARD_TAB, setQuickView)
+  const { container, recordScroll, keep, error:deskError, setError:setDeskError, tabs, setTabs, activeTabId, setActiveTabId, activeTab, markdownViewMode, setMarkdownViewMode, explorer } = useDesk(currentUniverseId, DASHBOARD_TAB, setQuickView, initialView)
+  const switchUniverse = useCallback((uid, result) => {
+    navigate(uid, result, activeTabId === 'canvas' || activeTabId === 'dashboard' ? activeTabId : null)
+  }, [navigate, activeTabId])
   const { active, items, onOpen, onCreate, onFavorite, favorites } = explorer
   const tabsBarRef = useRef(null)
   const [tabsOverflow, setTabsOverflow] = useState({ left: false, right: false })
@@ -2425,7 +2431,7 @@ function Workbench({currentUniverseId, universes, switchUniverse, fetchUniverses
             || (BROWSER_TAB_TYPES.has(activeTab?.type) && activeTab?.type !== 'browser-categories')
           }
         />
-        <UniverseExplorer {...explorerProps} />
+        <UniverseExplorer {...explorerProps} panel={panel} setPanel={setPanel} />
         <div className="main-panel">
           <div className="workspace-tabs-bar">
             {tabsOverflow.left && (

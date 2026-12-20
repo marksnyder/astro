@@ -58,6 +58,7 @@ from src.markdowns import (
     update_agent_task as _db_update_agent_task,
 )
 from src.agent_task_runner import ChannelCooldownError, send_agent_task_message_now
+from src import canvas
 from src.dashboard import (
     delete_dashboard_markdown_link as _db_delete_dashboard_markdown_link,
     delete_dashboard_widget as _db_delete_dashboard_widget,
@@ -1039,6 +1040,54 @@ def run_script(script_id: int, timeout_seconds: int = 120) -> dict | str:
 
 
 # ── Dashboard widgets ─────────────────────────────────────────────────────
+
+
+def _canvas(universe_id: int | None, change: canvas.CanvasAction | None = None) -> dict:
+    uid = universe_id if universe_id is not None else _default_universe()
+    return canvas.canvas_state(uid, change)
+
+
+@mcp.tool
+def list_canvas_widgets(universe_id: int | None = None) -> dict:
+    """List Canvas widgets (including hidden ones), positions and initialization state."""
+    return _canvas(universe_id)
+
+
+@mcp.tool
+def upsert_canvas_widget(tag: str, title: str | None = None, body: str | None = None,
+                         visible: bool | None = None, universe_id: int | None = None) -> dict:
+    """Create or edit a custom Canvas markdown widget by tag (e.g. widget-UUID). Omitted fields persist."""
+    return _canvas(universe_id, canvas.Upsert(action='upsert', tag=tag, title=title, body=body, visible=visible))
+
+
+@mcp.tool
+def set_canvas_widget_visibility(tag: str, visible: bool, universe_id: int | None = None) -> dict:
+    """Show or hide a custom or built-in Canvas widget (stars, views, changes)."""
+    return _canvas(universe_id, canvas.Visibility(action='visibility', tag=tag, visible=visible))
+
+
+@mcp.tool
+def move_canvas_item(tag: str, x: float, y: float, universe_id: int | None = None) -> dict:
+    """Move a Canvas widget by tag, a numeric category ID string, or uncategorized."""
+    return _canvas(universe_id, canvas.Move(action='move', tag=tag, x=x, y=y))
+
+
+@mcp.tool
+def remove_canvas_widget(tag: str, universe_id: int | None = None) -> dict:
+    """Delete a custom Canvas widget and its position. Hide built-ins instead."""
+    return _canvas(universe_id, canvas.Remove(action='remove', tag=tag))
+
+
+@mcp.tool
+def reset_canvas_positions(universe_id: int | None = None) -> dict:
+    """Clear Canvas positions without changing widgets or reopening legacy import."""
+    return _canvas(universe_id, canvas.Reset(action='reset'))
+
+
+@mcp.tool
+def import_canvas_positions(positions: dict[str, canvas.Point], universe_id: int | None = None) -> dict:
+    """Import legacy Canvas positions only if no move, reset or import has occurred."""
+    return _canvas(universe_id, canvas.ImportPositions(action='import', positions=positions))
 
 
 @mcp.tool
