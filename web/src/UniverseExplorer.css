@@ -24,7 +24,39 @@
   z-index: 10;
   transform: var(--reading-transform);
 }
-.universe-canvas [data-reading]::before {
+.universe-canvas .city-world > .city-district[data-focus-pin] {
+  z-index: 11;
+  transform: var(--pin-transform);
+}
+.universe-canvas .canvas-focus-pin {
+  position: absolute;
+  right: 15px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  pointer-events: auto;
+  cursor: pointer;
+  background: var(--bg-secondary, #181b22);
+  color: var(--text-primary, white);
+  border: 1px solid var(--border, #565862);
+  border-radius: 5px;
+}
+.universe-canvas .canvas-focus-pin:is(:hover,[aria-pressed=true]) { color: var(--district-accent); border-color: currentColor; }
+.universe-canvas .city-district-header:has(> .canvas-focus-pin) .city-district-landmark { padding-right: 46px; }
+.universe-canvas .city-district-header:has(> .canvas-focus-pin) .canvas-edit { margin-right: 48px; }
+.universe-canvas .city-district.is-nested.is-expanded { pointer-events: auto; }
+.universe-canvas .city-district.is-nested.is-expanded::after {
+  content: '';
+  position: absolute;
+  right: 100%;
+  top: 0;
+  width: 48px;
+  height: 36px;
+  pointer-events: auto;
+}
+.universe-canvas :is([data-reading],[data-focus-pin])::before {
   content: '';
   position: absolute;
   inset: 8px;

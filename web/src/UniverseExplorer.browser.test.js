@@ -8,7 +8,7 @@ import { Buffer } from 'node:buffer'
 const require = createRequire(import.meta.url)
 let chromium
 try { chromium = require('playwright').chromium } catch { /* optional browser */ }
-async function mount(t, canvas = false) {
+async function mount(t, canvas = false, tree = false) {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
@@ -36,7 +36,8 @@ async function mount(t, canvas = false) {
     function Fixture() {
       const [type, create] = useState(null)
       const [category, select] = useState(null)
-      if (${canvas}) return <UniverseCanvas universeId={7} items={[]} categories={[]} favorites={[]} recent={[]} />
+      if (${canvas}) return <UniverseCanvas universeId={7} items={${tree} ? Array.from({length:18},(_,id)=>({type:'markdown',id,title:'Note '+id,category_id:id===17?2:1})) : []}
+        categories={${tree} ? [{id:1,name:'Root'},{id:2,name:'Sub',parent_id:1}] : []} favorites={[]} recent={[]} />
       return <UniverseExplorer items={['markdown','script','document','diagram','table','link'].map(type => ({type,id:1,title:type+' title',category_id:2}))}
         categories={[{name:'Parent',id:1},{name:'Child',id:2,parent_id:1}]} universeId={7}
         createType={type} onCreate={create} categoryId={category} onCategory={select}
@@ -50,6 +51,51 @@ async function mount(t, canvas = false) {
   }
   return page
 }
+
+async function readingTree(t) {
+  const page = await mount(t,true,true)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  for (let i=0;i<5;i++) await page.getByLabel('Zoom out').click()
+  const card = page.locator('.city-world > .city-district').filter({hasText:'Root'})
+  await card.hover()
+  await page.waitForSelector('[data-reading]')
+  return {page,card}
+}
+
+test('scrolling and crossing the flyout gap preserve focus until leaving the tree', {skip:!chromium}, async t => {
+  const {page,card} = await readingTree(t)
+  await page.mouse.wheel(0,210)
+  await page.waitForFunction(()=>document.querySelector('.has-overflow').scrollTop>0)
+  const world = page.locator('.city-world')
+  const view = await world.evaluate(el=>el.style.transform)
+  await card.locator('.city-district-header').first().hover()
+  await page.mouse.wheel(0,60)
+  await page.waitForTimeout(250)
+  assert.equal(await world.evaluate(el=>el.style.transform),view)
+  const trigger = card.locator('.city-subcategory-trigger')
+  await trigger.click()
+  await card.locator('.is-nested .city-district-landmark').hover()
+  assert.equal(await card.getAttribute('data-reading'),'')
+  await page.mouse.move(1,1)
+  await page.waitForFunction(()=>document.querySelector('.city-subcategory-trigger').ariaExpanded==='false')
+})
+
+test('pin keeps a container and its open branch enlarged until unpinned', {skip:!chromium}, async t => {
+  const {page,card} = await readingTree(t)
+  const width = (await card.boundingBox()).width
+  await card.getByRole('button',{name:'Pin container Root'}).click()
+  const trigger = card.locator('.city-subcategory-trigger')
+  await trigger.click()
+  await page.mouse.move(1,1)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(320)
+  assert.equal(await trigger.getAttribute('aria-expanded'),'true')
+  assert.ok((await card.boundingBox()).width >= width-1)
+  await card.getByRole('button',{name:'Unpin container Root'}).click()
+  await page.mouse.move(1,1)
+  await page.waitForFunction(()=>document.querySelector('.city-subcategory-trigger').ariaExpanded==='false')
+  assert.ok((await card.boundingBox()).width < width-1)
+})
 
 test('hover magnifies a container without changing the overview or drag scale', {skip:!chromium}, async t => {
   const page = await mount(t,true)

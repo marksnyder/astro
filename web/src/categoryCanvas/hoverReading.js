@@ -4,13 +4,15 @@ function offset(pointer, start, size, scale, low, high) {
   return Math.max(low, Math.min(ideal, high - size * scale)) - start
 }
 
-export function enableHoverReading(viewport, zoom) {
+export function enableHoverReading(viewport, zoom, collapseTree) {
   const events = new AbortController()
   const options = {signal: events.signal, capture:true}
   const root = target => target?.closest?.('.city-world > .city-district')
-  let timer, candidate, reading, held, x, y
+  let exitTimer, timer, candidate, reading, held, x, y
 
   function clear() {
+    clearTimeout(exitTimer)
+    if (candidate && !candidate.hasAttribute('data-focus-pin')) collapseTree(candidate)
     clearTimeout(timer)
     candidate = null
     reading?.removeAttribute('data-reading')
@@ -22,12 +24,16 @@ export function enableHoverReading(viewport, zoom) {
     x = event.clientX
     y = event.clientY
     const card = root(event.target)
-    if (card === candidate) return
+    if (card === candidate && card) {
+      clearTimeout(exitTimer)
+      return
+    }
+    if (candidate && !card) return
     clear()
-    if (!card) return
+    if (!card || card.hasAttribute('data-focus-pin')) return
     candidate = card
     timer = setTimeout(() => {
-      if (!card.contains(document.elementFromPoint(x, y))) return clear()
+      if (card.hasAttribute('data-focus-pin') || !card.contains(document.elementFromPoint(x, y))) return clear()
       const box = card.getBoundingClientRect()
       const vp = viewport.getBoundingClientRect()
       const scale = Math.min(Math.max(1.15, 1.18 / zoom), vp.width / box.width, vp.height / box.height)
@@ -48,11 +54,18 @@ export function enableHoverReading(viewport, zoom) {
   }
   viewport.addEventListener('pointermove', move, options)
   viewport.addEventListener('pointerout', event => {
-    if (!held && candidate && !candidate.contains(event.relatedTarget)) clear()
+    if (held || !candidate || candidate.contains(event.relatedTarget)) return
+    clearTimeout(exitTimer)
+    exitTimer = setTimeout(() => {
+      if (!held && !candidate?.contains(document.elementFromPoint(x, y))) clear()
+    }, 160)
+    x = event.clientX
+    y = event.clientY
   }, options)
   viewport.addEventListener('pointerdown', event => {
     clearTimeout(timer)
-    if (!reading || event.pointerType !== 'mouse') return clear()
+    if (event.pointerType !== 'mouse') return clear()
+    if (!reading || !reading.hasAttribute('data-reading')) return
     // Freeze even a partially completed transition at the exact grab position.
     reading.style.setProperty('--reading-transform', getComputedStyle(reading).transform)
     held = true
@@ -64,6 +77,7 @@ export function enableHoverReading(viewport, zoom) {
   window.addEventListener('keydown', event => { if (event.key === 'Escape') clear() }, options)
   return () => {
     events.abort()
+    candidate = null
     clear()
   }
 }

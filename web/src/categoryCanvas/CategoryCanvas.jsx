@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   buildCategoryLayout,
   findCategoryInTree,
@@ -47,8 +47,60 @@ function findItemHitInTree(nodes, matchIds) {
   return null
 }
 
+function FocusPin({ category, view, storageKey, collapseTree }) {
+  const key = `${storageKey}:focus:${category.id}`
+  const button = useRef(null)
+  const [pinned, setPinned] = useState(() => {
+    try { return localStorage.getItem(key) === '1' } catch { return false }
+  })
+  const { zoom, pan } = view
+  const { x, y, width, height } = category
+  useLayoutEffect(() => {
+    if (!pinned) return
+    const card = button.current.closest('.city-district')
+    const viewport = card.closest('.city-viewport')
+    function fit() {
+      const w = viewport.clientWidth, h = viewport.clientHeight
+      if (!w || !h) return
+      const scale = Math.max(1, Math.min(Math.max(1.15, 1.18 / zoom), w / (width * zoom), h / (height * zoom)))
+      // Keep the header reachable near the right and bottom edges without moving the saved layout.
+      const shift = (start, size, limit) => Math.max(size * (1 - scale), Math.min(0, (limit - start) / zoom - size * scale))
+      const dx = shift(x * zoom + pan.x, width, w)
+      const dy = shift(y * zoom + pan.y, height, h)
+      card.style.setProperty('--pin-transform', `translate(${dx}px, ${dy}px) scale(${scale})`)
+    }
+    card.setAttribute('data-focus-pin', '')
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(viewport)
+    return () => {
+      observer.disconnect()
+      card.removeAttribute('data-focus-pin')
+    }
+  }, [pinned, zoom, pan.x, pan.y, x, y, width, height])
+
+  function toggle() {
+    const card = button.current.closest('.city-district')
+    card.removeAttribute('data-reading')
+    if (pinned) collapseTree(card)
+    setPinned(!pinned)
+    try {
+      if (pinned) localStorage.removeItem(key)
+      else localStorage.setItem(key, '1')
+    } catch { /* Session only when storage is unavailable. */ }
+  }
+  return <button ref={button} type="button" className="canvas-focus-pin" aria-pressed={pinned}
+    aria-label={`${pinned ? 'Unpin' : 'Pin'} container ${category.name}`}
+    title={pinned ? 'Unpin container' : 'Keep container enlarged'} onClick={toggle}>
+    <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill={pinned ? 'currentColor' : 'none'} aria-hidden="true">
+      <path d="M7 3h10l-1 8 4 4v1H4v-1l4-4zM12 16v6" />
+    </svg>
+  </button>
+}
+
 function CategorySection({
   category,
+  focusPin,
   activeCategory,
   movingCategoryId,
   matchIds,
@@ -65,6 +117,7 @@ function CategorySection({
 
   return (
     <section
+      data-category-id={category.id}
       className={[
         'city-district',
         category.depth > 0 ? 'is-nested' : '',
@@ -101,6 +154,7 @@ function CategorySection({
           </div>
         </button>
         {renderCategoryActions?.(category, extra)}
+        {focusPin}
       </div>
 
       {category.itemNodes.length > 0 && (
@@ -208,10 +262,19 @@ export default function CategoryCanvas({
   const panState = useRef(null)
   const categoryDrag = useRef(null)
   const viewRef = useRef(view)
+  const collapseTree = useCallback(card => {
+    const ids = Array.from(card.querySelectorAll('.is-nested.is-expanded'), node => node.dataset.categoryId)
+    if (!ids.length) return
+    setExpandedCategoryIds(current => {
+      const next = new Set(current)
+      for (const id of ids) next.delete(id)
+      return next
+    })
+  }, [])
   const hoverEnabled = contentType === 'universe' && items.length > 0
   useEffect(() => {
-    if (hoverEnabled && viewportRef.current) return enableHoverReading(viewportRef.current, zoom)
-  }, [hoverEnabled, zoom, pan.x, pan.y])
+    if (hoverEnabled && viewportRef.current) return enableHoverReading(viewportRef.current, zoom, collapseTree)
+  }, [hoverEnabled, zoom, pan.x, pan.y, collapseTree])
 
   const applyView = useCallback((nextView) => {
     viewRef.current = nextView
@@ -353,6 +416,12 @@ export default function CategoryCanvas({
     if (!node) return undefined
     const onWheel = (event) => {
       if (event.target.closest('.city-district-items')) return
+      if (contentType === 'universe' && event.target.closest('.city-district')) {
+        event.preventDefault()
+        const list = event.target.closest('.city-district').querySelector(':scope > .city-district-items.has-overflow')
+        if (list) list.scrollTop += event.deltaY * (event.deltaMode === 1 ? 16 : 1)
+        return
+      }
       event.preventDefault()
       const rect = node.getBoundingClientRect()
       const mx = event.clientX - rect.left
@@ -363,7 +432,7 @@ export default function CategoryCanvas({
     }
     node.addEventListener('wheel', onWheel, { passive: false })
     return () => node.removeEventListener('wheel', onWheel)
-  }, [zoomAtPoint])
+  }, [zoomAtPoint, contentType])
 
   const onPointerDown = (event) => {
     if (event.button !== 0) return
@@ -528,6 +597,7 @@ export default function CategoryCanvas({
             <CategorySection
               key={category.id}
               category={category}
+              focusPin={hoverEnabled && <FocusPin category={category} view={view} storageKey={viewStorageKey} collapseTree={collapseTree} />}
               activeCategory={activeCategory}
               movingCategoryId={movingCategoryId}
               matchIds={matchIds}
