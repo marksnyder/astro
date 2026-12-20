@@ -1,7 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import CodeMirror from '@uiw/react-codemirror'
+import { LinkedMarkdown, LinkedCodeMirror } from './WorkspaceLinks'
 import { markdown as markdownLang } from '@codemirror/lang-markdown'
 import { EditorView } from '@codemirror/view'
 import { vscodeDark } from '@uiw/codemirror-theme-vscode'
@@ -316,7 +314,7 @@ function MarkdownEditor({ value, onChange, placeholder }) {
         </div>
       </div>
       <div className="md-codemirror-wrap">
-        <CodeMirror
+        <LinkedCodeMirror
           value={value}
           height="100%"
           theme={vscodeDark}
@@ -570,7 +568,7 @@ export function MarkdownEditorView({ markdown, categories, onClose, onSaved, pre
         <CategoryPicker categories={categories} value={categoryId} onChange={setCategoryId} />
         {resolvedMode === 'preview' ? (
           <div className="markdown-preview markdown-body">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" /> }}>{body}</ReactMarkdown>
+            <LinkedMarkdown>{body}</LinkedMarkdown>
           </div>
         ) : (
           <MarkdownEditor

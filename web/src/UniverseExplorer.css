@@ -1,0 +1,66 @@
+.ue-panel {
+  flex: 0 0 clamp(240px, 21vw, 330px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.ue-panel[data-collapsed=true] { flex-basis: 40px; }
+.ue-panel header, .ue-item { display: flex; align-items: center; gap: 6px; }
+.ue-panel header { padding: 6px; border-bottom: 1px solid var(--border); }
+.ue-panel nav { overflow: auto; padding: 6px; }
+.ue-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+  padding: 12px;
+  font-size: 13px;
+  flex: none;
+}
+.ue-shelf section { min-width: 0; padding: 8px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px; max-height: 220px; overflow: auto; }
+.ue-shelf h3 { font-size: 14px; margin: 4px 6px; }
+.ue-row { display: flex; align-items: center; }
+.ue-panel button, .ue-shelf button {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.ue-panel button:hover, .ue-shelf button:hover { background: var(--bg-hover); }
+.ue-panel button[aria-current], .ue-panel button[aria-pressed=true] { background: var(--bg-user); }
+.ue-indent { margin-left: 10px; border-left: 1px solid var(--border); padding-left: 3px; }
+.ue-folder, .ue-item { width: 100%; min-width: 0; }
+.ue-folder, .ue-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ue-item small { color: var(--accent); }
+.ue-new { position: relative; margin-left: auto; }
+.ue-new > div, .ue-modal {
+  border-radius: 6px;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+.ue-new > div { position: absolute; right: 0; padding: 4px; z-index: 5; min-width: 140px; display: grid; }
+.ue-panel .ue-new > button, .ue-modal footer button:last-child { background: var(--bg-user); }
+.ue-modal { margin: auto; padding: 20px; width: min(380px, 90vw); }
+.ue-modal::backdrop { background: rgb(0 0 0 / 45%); }
+.ue-modal form, .ue-modal label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.ue-modal footer { display: flex; justify-content: flex-end; gap: 8px; }
+.ue-modal button:disabled { opacity: .6; cursor: wait; }
+.ue-panel select, .ue-modal input {
+  color: inherit;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  width: 100%;
+  padding: 6px;
+  border-radius: 4px;
+  box-sizing: border-box;
+}

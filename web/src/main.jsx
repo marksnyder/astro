@@ -11,7 +11,14 @@ window.fetch = function (url, opts = {}) {
   if (key && typeof url === 'string' && (url.startsWith('/api/') || url.startsWith('/mcp'))) {
     opts = { ...opts, headers: { ...(opts.headers || {}), 'x-api-key': key } }
   }
-  return _originalFetch.call(this, url, opts)
+  const pending = _originalFetch.call(this, url, opts)
+  if (/^\/api\/(markdowns|links|scripts|diagrams|tables|documents|categories)(?:[/?]|$)/.test(url) &&
+      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(opts.method?.toUpperCase())) {
+    pending.then(response => {
+      if (response.ok) window.dispatchEvent(new Event('astro:content-change'))
+    }, () => {})
+  }
+  return pending
 }
 
 const path = window.location.pathname

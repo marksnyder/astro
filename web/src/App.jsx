@@ -1,5 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import './App.css'
+import './desk.css'
+import useDesk from './useDesk'
+import { itemKey } from './workspace'
+import { UniverseExplorer, HomeShelf } from './UniverseExplorer'
+import { WorkspaceLinksProvider, RelatedLinks } from './WorkspaceLinks'
 import MarkdownsPanel, { MarkdownEditorView } from './MarkdownsPanel'
 import ArchivePanel from './ArchivePanel'
 import LinksCanvasTab from './BrowseLinks'
@@ -1684,24 +1689,100 @@ function McpToolLookup({ tool, onInsert, onClose }) {
 }
 
 function App() {
-  const [stats, setStats] = useState(null)
+  const [authenticated, setAuthenticated] = useState(false)
+  const [authChecked, setAuthChecked] = useState(false)
+  const [loginKey, setLoginKey] = useState('')
+  const [loginError, setLoginError] = useState('')
+
+  useEffect(() => {
+    fetch('/api/auth/status')
+      .then(r => r.json())
+      .then(data => {
+        if (!data.enabled) {
+          setAuthenticated(true)
+          setAuthChecked(true)
+        } else {
+          const saved = localStorage.getItem('astro_api_key')
+          if (saved) {
+            fetch('/api/auth/login', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ value: saved }),
+            }).then(r => {
+              if (r.ok) {
+                setAuthenticated(true)
+              } else {
+                localStorage.removeItem('astro_api_key')
+              }
+              setAuthChecked(true)
+            }).catch(() => setAuthChecked(true))
+          } else {
+            setAuthChecked(true)
+          }
+        }
+      })
+      .catch(() => {
+        setAuthenticated(true)
+        setAuthChecked(true)
+      })
+  }, [])
+
+  if (!authChecked) {
+    return <div className="app" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><p style={{ color: '#888' }}>Loading...</p></div>
+  }
+
+  if (!authenticated) {
+    const handleLogin = async (e) => {
+      e.preventDefault()
+      setLoginError('')
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value: loginKey }),
+        })
+        if (res.ok) {
+          localStorage.setItem('astro_api_key', loginKey)
+          setAuthenticated(true)
+        } else {
+          setLoginError('Invalid API key')
+        }
+      } catch {
+        setLoginError('Connection error')
+      }
+    }
+    return (
+      <div className="app" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ width: 360, padding: 32, background: 'var(--bg-secondary)', borderRadius: 12, border: '1px solid var(--border)' }}>
+          <h2 style={{ marginBottom: 8 }}>Astro</h2>
+          <p style={{ marginBottom: 20, color: '#888', fontSize: '0.9rem' }}>Enter your API key to continue.</p>
+          <form onSubmit={handleLogin}>
+            <input
+              className="prompt-form-input"
+              type="password"
+              value={loginKey}
+              onChange={e => setLoginKey(e.target.value)}
+              placeholder="API Key"
+              autoFocus
+              style={{ width: '100%', marginBottom: 12 }}
+            />
+            {loginError && <p style={{ color: '#e53e3e', fontSize: '0.85rem', marginBottom: 8 }}>{loginError}</p>}
+            <button className="prompt-save-btn" type="submit" style={{ width: '100%' }}>Login</button>
+          </form>
+          <p style={{ marginTop: 16, fontSize: '0.8rem', color: '#666', textAlign: 'center' }}>
+            Forgot your key? Run: <code style={{ fontSize: '0.78rem' }}>docker exec astro python -m src.main get-key</code>
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  return <UniverseRoot />
+}
+
+function UniverseRoot() {
   const [universes, setUniverses] = useState([])
   const [currentUniverseId, setCurrentUniverseId] = useState(null)
-  const [categories, setCategories] = useState([])
-  const [quickView, setQuickView] = useState(null)
-  const [markdownRefreshKey, setMarkdownRefreshKey] = useState(0)
-  const [diagramRefreshKey, setDiagramRefreshKey] = useState(0)
-  const [tableRefreshKey, setTableRefreshKey] = useState(0)
-  const [scriptRefreshKey, setScriptRefreshKey] = useState(0)
-  const [globalSearchOpen, setGlobalSearchOpen] = useState(false)
-  const [pendingLinkOffer, setPendingLinkOffer] = useState(null)
-
-  const [tabs, setTabs] = useState([DASHBOARD_TAB])
-  const [activeTabId, setActiveTabId] = useState('dashboard')
-  const [markdownViewMode, setMarkdownViewMode] = useState('edit')
-  const tabsBarRef = useRef(null)
-  const [tabsOverflow, setTabsOverflow] = useState({ left: false, right: false })
-
   useEffect(() => {
     // Load universes and the saved selection
     fetch('/api/universes').then(r => r.json()).then(data => {
@@ -1730,7 +1811,9 @@ function App() {
       .catch(() => {})
   }, [])
 
-  const switchUniverse = useCallback((uid) => {
+  const [jump, setJump] = useState(null)
+  const switchUniverse = useCallback((uid, result = null) => {
+    setJump(result)
     setCurrentUniverseId(uid)
     fetch('/api/settings/selected_universe', {
       method: 'PUT',
@@ -1738,6 +1821,25 @@ function App() {
       body: JSON.stringify({ value: String(uid) }),
     }).catch(() => {})
   }, [])
+
+  if (!currentUniverseId) return <div className="app">Loading Universe…</div>
+  return <Workbench key={currentUniverseId} {...{currentUniverseId, universes, switchUniverse, fetchUniverses, jump}} />
+}
+
+function Workbench({currentUniverseId, universes, switchUniverse, fetchUniverses, jump}) {
+  const [categories, setCategories] = useState([])
+  const [quickView, setQuickView] = useState(null)
+  const [markdownRefreshKey, setMarkdownRefreshKey] = useState(0)
+  const [diagramRefreshKey, setDiagramRefreshKey] = useState(0)
+  const [tableRefreshKey, setTableRefreshKey] = useState(0)
+  const [scriptRefreshKey, setScriptRefreshKey] = useState(0)
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false)
+  const [pendingLinkOffer, setPendingLinkOffer] = useState(null)
+
+  const { container, recordScroll, keep, error:deskError, setError:setDeskError, tabs, setTabs, activeTabId, setActiveTabId, activeTab, markdownViewMode, setMarkdownViewMode, explorer } = useDesk(currentUniverseId, DASHBOARD_TAB, setQuickView)
+  const { active, items, onOpen, onCreate, onFavorite, favorites } = explorer
+  const tabsBarRef = useRef(null)
+  const [tabsOverflow, setTabsOverflow] = useState({ left: false, right: false })
 
   const fetchCategories = useCallback(() => {
     const params = currentUniverseId ? `?universe_id=${currentUniverseId}` : ''
@@ -1747,11 +1849,9 @@ function App() {
       .catch(() => {})
   }, [currentUniverseId])
 
-  const activeTab = tabs.find(t => t.id === activeTabId) ?? null
-
   const switchToTab = useCallback((tabId) => {
     setActiveTabId(tabId)
-  }, [])
+  }, [setActiveTabId])
 
   const openBrowserTab = useCallback((kind) => {
     const spec = BROWSER_TABS[kind]
@@ -1761,7 +1861,7 @@ function App() {
       return [...prev, { ...spec, closable: true }]
     })
     setActiveTabId(spec.id)
-  }, [])
+  }, [setTabs, setActiveTabId])
 
   const openLinksCanvasTab = useCallback(() => {
     const tabId = 'links-canvas'
@@ -1770,7 +1870,7 @@ function App() {
       return [...prev, { id: tabId, type: 'links-canvas', title: 'Links', closable: true }]
     })
     setActiveTabId(tabId)
-  }, [])
+  }, [setTabs, setActiveTabId])
 
   const openAgentTasksTab = useCallback(() => {
     const tabId = 'agent-tasks'
@@ -1779,7 +1879,7 @@ function App() {
       return [...prev, { id: tabId, type: 'agent-tasks', title: 'Agent Tasks', closable: true }]
     })
     setActiveTabId(tabId)
-  }, [])
+  }, [setTabs, setActiveTabId])
 
   const openPythonTasksTab = useCallback(() => {
     const tabId = 'python-tasks'
@@ -1788,7 +1888,7 @@ function App() {
       return [...prev, { id: tabId, type: 'python-tasks', title: 'Python Tasks', closable: true }]
     })
     setActiveTabId(tabId)
-  }, [])
+  }, [setTabs, setActiveTabId])
 
   const openAgentSkillsTab = useCallback(() => {
     const tabId = 'agent-skills'
@@ -1797,7 +1897,7 @@ function App() {
       return [...prev, { id: tabId, type: 'agent-skills', title: 'Agent Skills', closable: true }]
     })
     setActiveTabId(tabId)
-  }, [])
+  }, [setTabs, setActiveTabId])
 
   const openMarkdownTab = useCallback((markdown) => {
     const key = markdown._new ? 'new' : markdown.id
@@ -1810,7 +1910,7 @@ function App() {
       return [...prev, { id: tabId, type: 'markdown', title: markdown.title || 'Untitled', closable: true, data: markdown }]
     })
     setActiveTabId(tabId)
-  }, [])
+  }, [setTabs, setActiveTabId])
 
   const openDiagramTab = useCallback(async (diagram) => {
     let d = diagram
@@ -1833,7 +1933,7 @@ function App() {
       return [...prev, { id: tabId, type: 'diagram', title: d.title || 'Untitled Diagram', closable: true, data: d }]
     })
     setActiveTabId(tabId)
-  }, [])
+  }, [setTabs, setActiveTabId])
 
   const openTableTab = useCallback(async (table) => {
     let t = table
@@ -1853,7 +1953,7 @@ function App() {
       return [...prev, { id: tabId, type: 'table', title: t.title || 'Untitled Table', closable: true, data: t }]
     })
     setActiveTabId(tabId)
-  }, [])
+  }, [setTabs, setActiveTabId])
 
   const openScriptTab = useCallback((script) => {
     const key = script._new ? `new-${script._key || 'default'}` : script.id
@@ -1866,10 +1966,16 @@ function App() {
       return [...prev, { id: tabId, type: 'script', title: script.title || 'Untitled Script', closable: true, data: script }]
     })
     setActiveTabId(tabId)
-  }, [])
+  }, [setTabs, setActiveTabId])
 
   const handleSearchResult = useCallback(async (result) => {
     const { content_type, item_id, document_path, url, universe_id: resultUid } = result
+    if (resultUid && resultUid !== currentUniverseId && universes.some(u => u.id === resultUid)) {
+      switchUniverse(resultUid, result)
+      return
+    }
+    const local = items.find(i => i.type === content_type && String(i.id) === String(document_path || item_id))
+    if (local) return onOpen(local)
     switch (content_type) {
       case 'markdown': {
         try {
@@ -1894,7 +2000,7 @@ function App() {
         break
       }
       case 'link': {
-        if (url) {
+        if (/^https?:\/\//i.test(url)) {
           window.open(url, '_blank', 'noopener,noreferrer')
         } else {
           openLinksCanvasTab()
@@ -1918,7 +2024,15 @@ function App() {
       default:
         break
     }
-  }, [openBrowserTab, openDiagramTab, openLinksCanvasTab, openMarkdownTab, openScriptTab, openTableTab])
+  }, [currentUniverseId, universes, switchUniverse, items, onOpen, openBrowserTab, openDiagramTab, openLinksCanvasTab, openMarkdownTab, openScriptTab, openTableTab])
+
+  const pendingJump = useRef(jump)
+  useEffect(() => {
+    if (!pendingJump.current || !items.length) return
+    const result = pendingJump.current
+    pendingJump.current = null
+    void handleSearchResult(result)
+  }, [items, handleSearchResult])
 
   const clearLinkDeepLinkParams = useCallback(() => {
     const params = new URLSearchParams(window.location.search)
@@ -1979,19 +2093,13 @@ function App() {
     const wantsLinks = params.get('view') === 'links' || params.get('offer') === '1' || params.get('save') === '1'
     if (!wantsLinks) return
 
-    if (params.get('offer') === '1' && params.get('url')) {
-      setPendingLinkOffer({
-        url: params.get('url'),
-        title: params.get('title') || params.get('url'),
-      })
-    } else if (params.get('save') === '1' && params.get('url')) {
-      setPendingLinkOffer({
-        url: params.get('url'),
-        title: params.get('title') || params.get('url'),
-      })
-    }
-
-    openLinksCanvasTab()
+    const url = params.get('url')
+    queueMicrotask(() => {
+      if (url && (params.get('offer') === '1' || params.get('save') === '1')) {
+        setPendingLinkOffer({ url, title: params.get('title') || url })
+      }
+      openLinksCanvasTab()
+    })
     clearLinkDeepLinkParams()
   }, [clearLinkDeepLinkParams, openLinksCanvasTab])
 
@@ -2005,10 +2113,7 @@ function App() {
       path: params.get('path'),
     }
     clearLinkDeepLinkParams()
-    const timer = window.setTimeout(() => {
-      void openDeepLinkItem(payload)
-    }, 0)
-    return () => window.clearTimeout(timer)
+    void openDeepLinkItem(payload)
   }, [clearLinkDeepLinkParams, openDeepLinkItem])
 
   useEffect(() => {
@@ -2065,7 +2170,7 @@ function App() {
       })
       return nextTabs
     })
-  }, [])
+  }, [setTabs, setActiveTabId])
 
   const updateTabsOverflow = useCallback(() => {
     const bar = tabsBarRef.current
@@ -2145,13 +2250,6 @@ function App() {
   }
 
   useEffect(() => {
-    fetch('/api/stats')
-      .then(res => res.json())
-      .then(data => setStats(data))
-      .catch(() => setStats(null))
-  }, [])
-
-  useEffect(() => {
     if (currentUniverseId === null) return
     fetchCategories()
   }, [currentUniverseId, fetchCategories])
@@ -2161,44 +2259,6 @@ function App() {
   const [updateAvailable, setUpdateAvailable] = useState(false)
   const [showUpdateModal, setShowUpdateModal] = useState(false)
   const [showUniverseManager, setShowUniverseManager] = useState(false)
-  const [authenticated, setAuthenticated] = useState(false)
-  const [authChecked, setAuthChecked] = useState(false)
-  const [loginKey, setLoginKey] = useState('')
-  const [loginError, setLoginError] = useState('')
-
-  useEffect(() => {
-    fetch('/api/auth/status')
-      .then(r => r.json())
-      .then(data => {
-        if (!data.enabled) {
-          setAuthenticated(true)
-          setAuthChecked(true)
-        } else {
-          const saved = localStorage.getItem('astro_api_key')
-          if (saved) {
-            fetch('/api/auth/login', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ value: saved }),
-            }).then(r => {
-              if (r.ok) {
-                setAuthenticated(true)
-              } else {
-                localStorage.removeItem('astro_api_key')
-              }
-              setAuthChecked(true)
-            }).catch(() => setAuthChecked(true))
-          } else {
-            setAuthChecked(true)
-          }
-        }
-      })
-      .catch(() => {
-        setAuthenticated(true)
-        setAuthChecked(true)
-      })
-  }, [])
-
   useEffect(() => {
     const checkVersion = () => {
       fetch('/api/version/latest')
@@ -2211,57 +2271,35 @@ function App() {
     return () => clearInterval(interval)
   }, [])
 
-  if (!authChecked) {
-    return <div className="app" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><p style={{ color: '#888' }}>Loading...</p></div>
-  }
 
-  if (!authenticated) {
-    const handleLogin = async (e) => {
-      e.preventDefault()
-      setLoginError('')
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ value: loginKey }),
-        })
-        if (res.ok) {
-          localStorage.setItem('astro_api_key', loginKey)
-          setAuthenticated(true)
-        } else {
-          setLoginError('Invalid API key')
-        }
-      } catch {
-        setLoginError('Connection error')
-      }
-    }
-    return (
-      <div className="app" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 360, padding: 32, background: 'var(--bg-secondary)', borderRadius: 12, border: '1px solid var(--border)' }}>
-          <h2 style={{ marginBottom: 8 }}>Astro</h2>
-          <p style={{ marginBottom: 20, color: '#888', fontSize: '0.9rem' }}>Enter your API key to continue.</p>
-          <form onSubmit={handleLogin}>
-            <input
-              className="prompt-form-input"
-              type="password"
-              value={loginKey}
-              onChange={e => setLoginKey(e.target.value)}
-              placeholder="API Key"
-              autoFocus
-              style={{ width: '100%', marginBottom: 12 }}
-            />
-            {loginError && <p style={{ color: '#e53e3e', fontSize: '0.85rem', marginBottom: 8 }}>{loginError}</p>}
-            <button className="prompt-save-btn" type="submit" style={{ width: '100%' }}>Login</button>
-          </form>
-          <p style={{ marginTop: 16, fontSize: '0.8rem', color: '#666', textAlign: 'center' }}>
-            Forgot your key? Run: <code style={{ fontSize: '0.78rem' }}>docker exec astro python -m src.main get-key</code>
-          </p>
-        </div>
-      </div>
-    )
+  const onBrowse = type => type === 'link' ? openLinksCanvasTab() :
+    openBrowserTab(type === 'document' ? 'archive' : type === 'categories' ? type : `${type}s`)
+  const explorerProps = {...explorer, categories, onBrowse}
+  const goHome = () => switchToTab('dashboard')
+  const starred = active && favorites.includes(itemKey(active))
+  const commands = [
+    {label:'Go to Dashboard', run:goHome},
+    ...['markdown','document','link','table','diagram','script'].map(type => ({label:`New ${type}`, run:() => onCreate(type)})),
+    ...universes.map(u => ({label:`Switch Universe: ${u.name}`, run:() => switchUniverse(u.id)})),
+    {label:'Manage categories', run:() => onBrowse('categories')},
+    ...(active ? [{label:starred ? 'Remove from favorites' : 'Add to favorites', run:() => onFavorite(active)}] : []),
+  ]
+  const path = []
+  let parent = categories.find(c => c.id === active?.category_id)
+  while (parent && !path.includes(parent)) {
+    path.unshift(parent)
+    parent = categories.find(c => c.id === parent.parent_id)
   }
+  const saveTable = useCallback(() => setTableRefreshKey(k => k + 1), [])
+  const saveScript = useCallback(created => {
+    setScriptRefreshKey(k => k + 1)
+    if (created) setTabs(prev => prev.map(t => t.id === activeTabId ? {
+      ...t, data:{...created, universeId:currentUniverseId}, title:created.title || 'Untitled Script',
+    } : t))
+  }, [activeTabId, currentUniverseId, setTabs])
 
   return (
+    <WorkspaceLinksProvider universeId={currentUniverseId} items={items} active={active} onOpen={onOpen}>
     <div className="app">
       <header className="header">
         <div className="header-ribbon header-ribbon-universes">
@@ -2342,106 +2380,7 @@ function App() {
                 <button className={`markdown-mode-btn ${markdownViewMode === 'preview' ? 'active' : ''}`} onClick={() => setMarkdownViewMode('preview')}>Preview</button>
               </div>
             )}
-            <a href="/mobile" className="mobile-link" title="Switch to mobile view">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-                <line x1="12" y1="18" x2="12.01" y2="18" />
-              </svg>
-            </a>
-          </div>
-        </div>
-      </header>
-
-      <div className="app-body">
-        <ChatBackground
-          hideLogo={
-            activeTab?.type === 'links-canvas'
-            || (BROWSER_TAB_TYPES.has(activeTab?.type) && activeTab?.type !== 'browser-categories')
-          }
-        />
-        <div className="icon-rail">
-          <button
-            className={`rail-tab ${activeTab?.type === 'browser-markdowns' || activeTab?.type === 'markdown' ? 'active' : ''}`}
-            onClick={() => openBrowserTab('markdowns')}
-            title="Markdowns"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="16" y1="13" x2="8" y2="13" />
-              <line x1="16" y1="17" x2="8" y2="17" />
-              <polyline points="10 9 9 9 8 9" />
-            </svg>
-            <span className="rail-tab-label">Markdowns</span>
-          </button>
-          <button
-            className={`rail-tab ${activeTab?.type === 'browser-archive' ? 'active' : ''}`}
-            onClick={() => openBrowserTab('archive')}
-            title="Documents"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="21 8 21 21 3 21 3 8" />
-              <rect x="1" y="3" width="22" height="5" />
-              <line x1="10" y1="12" x2="14" y2="12" />
-            </svg>
-            <span className="rail-tab-label">Documents</span>
-          </button>
-          <button
-            className={`rail-tab ${activeTab?.type === 'links-canvas' ? 'active' : ''}`}
-            onClick={openLinksCanvasTab}
-            title="Links"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-            </svg>
-            <span className="rail-tab-label">Links</span>
-          </button>
-          <button
-            className={`rail-tab ${activeTab?.type === 'browser-diagrams' || activeTab?.type === 'diagram' ? 'active' : ''}`}
-            onClick={() => openBrowserTab('diagrams')}
-            title="Diagrams"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="7" height="7" />
-              <rect x="14" y="3" width="7" height="7" />
-              <rect x="14" y="14" width="7" height="7" />
-              <rect x="3" y="14" width="7" height="7" />
-            </svg>
-            <span className="rail-tab-label">Diagrams</span>
-          </button>
-          <button
-            className={`rail-tab ${activeTab?.type === 'browser-tables' || activeTab?.type === 'table' ? 'active' : ''}`}
-            onClick={() => openBrowserTab('tables')}
-            title="Tables"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/>
-            </svg>
-            <span className="rail-tab-label">Tables</span>
-          </button>
-          <button
-            className={`rail-tab ${activeTab?.type === 'browser-scripts' || activeTab?.type === 'script' ? 'active' : ''}`}
-            onClick={() => openBrowserTab('scripts')}
-            title="Scripts"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
-            </svg>
-            <span className="rail-tab-label">Scripts</span>
-          </button>
-          <div className="rail-sep" />
-          <button
-            className={`rail-tab ${activeTab?.type === 'browser-categories' ? 'active' : ''}`}
-            onClick={() => openBrowserTab('categories')}
-            title="Categories"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-            </svg>
-            <span className="rail-tab-label">Categories</span>
-          </button>
-          <div style={{ flex: 1 }} />
+            <div className="desk-tools">
           {updateAvailable && (
             <button className="rail-tab rail-tab-update" onClick={() => setShowUpdateModal(true)} title="Update available">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -2467,8 +2406,25 @@ function App() {
             </svg>
             <span className="rail-tab-label">Settings</span>
           </button>
+            </div>
+            <a href="/mobile" className="mobile-link" title="Switch to mobile view">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                <line x1="12" y1="18" x2="12.01" y2="18" />
+              </svg>
+            </a>
+          </div>
         </div>
+      </header>
 
+      <div className="app-body">
+        <ChatBackground
+          hideLogo={
+            activeTab?.type === 'links-canvas'
+            || (BROWSER_TAB_TYPES.has(activeTab?.type) && activeTab?.type !== 'browser-categories')
+          }
+        />
+        <UniverseExplorer {...explorerProps} />
         <div className="main-panel">
           <div className="workspace-tabs-bar">
             {tabsOverflow.left && (
@@ -2488,6 +2444,8 @@ function App() {
                   key={tab.id}
                   className={`workspace-tab ${tab.id === 'dashboard' ? 'workspace-tab-home' : ''} ${tab.id === activeTabId ? 'active' : ''}`}
                   onClick={() => switchToTab(tab.id)}
+                  onDoubleClick={() => keep(tab.id)}
+                  data-preview={tab.preview || undefined}
                   data-tab-id={tab.id}
                 >
                   <span className="workspace-tab-title">{tab.title}</span>
@@ -2513,7 +2471,26 @@ function App() {
             )}
           </div>
 
-          <div className="chat-container">
+          {deskError && <div className="desk-bar" role="alert">{deskError}
+            <button onClick={() => { setDeskError(''); explorer.onRefresh() }}>Retry</button>
+            <button onClick={() => setDeskError('')}>Dismiss</button></div>}
+          {active && <nav className="desk-bar" aria-label="Item actions">
+            <button onClick={goHome}>{universes.find(u => u.id === currentUniverseId)?.name}</button>
+            {path.map(c => <button key={c.id} onClick={() => explorer.onCategory(c.id)}> / {c.name}</button>)}
+            <strong>{active.title || 'Untitled'}</strong>
+            {activeTab.preview && <button onClick={() => keep(activeTabId)}>Keep open</button>}
+            <button onClick={() => onFavorite(active)} aria-label="Favorite" aria-pressed={!!starred}>{starred ? '★' : '☆'}</button>
+            <RelatedLinks />
+            <button onClick={() => setGlobalSearchOpen(true)}>Search</button>
+            <details><summary>Actions</summary><div>
+              <button onClick={() => onCreate(active.type)}>New {active.type}</button>
+              <button onClick={() => onBrowse(active.type)}>Browse {active.type}s</button>
+              <button onClick={() => closeTab(activeTabId)}>Close tab</button>
+            </div></details>
+          </nav>}
+          <div className="chat-container" ref={container} onScrollCapture={recordScroll}
+            onInputCapture={() => keep(activeTabId)} onPointerDownCapture={() => keep(activeTabId)}>
+          {activeTab?.itemId && !activeTab.data && !deskError && <div role="status">Opening…</div>}
           {tabs.filter(t => BROWSER_TAB_TYPES.has(t.type)).map(tab => (
             <div
               key={tab.id}
@@ -2609,12 +2586,14 @@ function App() {
             </div>
           ))}
           {activeTab?.type === 'dashboard' ? (
+            <><HomeShelf {...explorerProps} />
             <Dashboard
               key={currentUniverseId ?? 'none'}
               universeId={currentUniverseId}
               categories={categories}
               onOpenMarkdown={openMarkdownTab}
             />
+            </>
           ) : activeTab?.type === 'diagram' && activeTab.data ? (
             <DiagramEditorView
               key={activeTab.id}
@@ -2637,28 +2616,14 @@ function App() {
               key={activeTab.id}
               table={activeTab.data}
               categories={categories}
-              onSaved={() => {
-                setTableRefreshKey(k => k + 1)
-              }}
+              onSaved={saveTable}
             />
           ) : activeTab?.type === 'script' && activeTab.data ? (
             <ScriptEditorView
               key={activeTab.id}
               script={activeTab.data}
               categories={categories}
-              onSaved={(created) => {
-                setScriptRefreshKey(k => k + 1)
-                if (created) {
-                  setTabs(prev => prev.map(t => t.id === activeTab.id
-                    ? {
-                        ...t,
-                        data: { ...created, universeId: t.data?.universeId ?? activeTab.data?.universeId },
-                        title: created.title || 'Untitled Script',
-                      }
-                    : t
-                  ))
-                }
-              }}
+              onSaved={saveScript}
             />
           ) : activeTab?.type === 'agent-tasks' ? (
             <AgentTasksPanel universeId={currentUniverseId} />
@@ -2711,7 +2676,7 @@ function App() {
           onRestored={() => {
             fetchUniverses()
             fetchCategories()
-            fetch('/api/stats').then(r => r.json()).then(d => setStats(d)).catch(() => {})
+            explorer.onRefresh()
           }}
         />
       )}
@@ -2725,6 +2690,7 @@ function App() {
         />
       )}
       <GlobalSearch
+        commands={commands} items={items} onOpen={onOpen}
         open={globalSearchOpen}
         onClose={() => setGlobalSearchOpen(false)}
         universeId={currentUniverseId}
@@ -2732,6 +2698,7 @@ function App() {
         onSelectResult={handleSearchResult}
       />
     </div>
+    </WorkspaceLinksProvider>
   )
 }
 

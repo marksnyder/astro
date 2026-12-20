@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import CodeMirror from '@uiw/react-codemirror'
+import { LinkedCodeMirror } from './WorkspaceLinks'
 import { python } from '@codemirror/lang-python'
 import { vscodeDark } from '@uiw/codemirror-theme-vscode'
 import { CategoryPicker } from './CategoryTree'
@@ -126,6 +126,8 @@ function ScriptsPanel({
     />
   )
 }
+
+const pythonExtensions = [python()]
 
 export function ScriptEditorView({ script, categories, onSaved }) {
   const isNew = !!script?._new
@@ -298,11 +300,11 @@ export function ScriptEditorView({ script, categories, onSaved }) {
         </div>
       </div>
       <div className="script-editor-codemirror-wrap">
-        <CodeMirror
+        <LinkedCodeMirror
           value={source}
           height="100%"
           theme={vscodeDark}
-          extensions={[python()]}
+          extensions={pythonExtensions}
           onChange={(val) => setSource(val)}
           basicSetup={{
             lineNumbers: true,

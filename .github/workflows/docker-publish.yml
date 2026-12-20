@@ -66,6 +66,7 @@ jobs:
             type=sha,prefix=,format=short
 
       - name: Build and push
+        id: image
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -77,6 +78,22 @@ jobs:
             ASTRO_BUILD_ID=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Smoke test published runtime digest
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          container=$(docker run -d -p 127.0.0.1:18080:8000 "$GHCR_IMAGE@$DIGEST")
+          trap 'docker rm -f "$container"' EXIT
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 3 http://127.0.0.1:18080/api/version | jq -e --arg sha "$GITHUB_SHA" '.build_id == $sha'; then
+              curl -fsS http://127.0.0.1:18080/ | grep -q '/assets/'
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs "$container"
+          exit 1
 
       - name: Install crane
         uses: imjasonh/setup-crane@v0.4

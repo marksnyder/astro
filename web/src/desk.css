@@ -1,0 +1,17 @@
+.app-body > .ue-panel { position:relative; z-index:3 }
+.ue-shelf { max-height:32vh; overflow:auto }
+.desk-bar input { background:var(--bg-primary); border:1px solid var(--border); border-radius:4px; color:inherit; padding:4px }
+.desk-tools { display:flex; gap:3px }
+.desk-tools .rail-tab { width:28px; height:28px; padding:0; margin:0 }
+.desk-tools .rail-tab-label { display:none }
+.workspace-tab[data-preview] .workspace-tab-title { font-style:italic }
+.desk-bar { display:flex; align-items:center; gap:5px; padding:4px 10px; color:var(--text-secondary,#bbb); background:var(--bg-secondary,#222); font-size:12px; border-bottom:1px solid var(--border); position:relative; z-index:5 }
+.desk-bar strong, .desk-bar > button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0 }
+.desk-bar strong { flex:1; color:var(--text-primary,#eee); padding:0 6px }
+.desk-bar button,.desk-bar summary { background:transparent; border:0; border-radius:4px; color:inherit; font:inherit; cursor:pointer; padding:4px 7px }
+.desk-bar button:hover,.desk-bar summary:hover { background:#8883; color:white }
+.desk-bar button[aria-pressed] { font-size:17px; padding-block:0 }
+.desk-bar button[aria-pressed=true] { color:#ffd773 }
+.desk-bar details > div { position:absolute; top:100%; right:6px; display:grid; padding:6px; background:var(--bg-secondary,#272727); border:1px solid var(--border); border-radius:6px; box-shadow:0 5px 20px #0006 }
+.desk-bar details button { text-align:left }
+@media(max-width:860px){ .desk-bar > button:first-child {display:none} .desk-bar { gap:1px; padding-inline:3px } }

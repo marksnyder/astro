@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { LinkedMarkdown, PickerInput } from './WorkspaceLinks'
 import { CategoryPicker, EmojiPopover } from './CategoryTree'
 
 const COLUMNS = [0, 1, 2, 3]
@@ -315,7 +314,7 @@ function WidgetEditorModal({ mode, initial, onSave, onClose }) {
                 />
               </span>
             </span>
-            <textarea
+            <PickerInput as="textarea"
               ref={bodyRef}
               value={body}
               onChange={(e) => setBody(e.target.value)}
@@ -502,7 +501,7 @@ function MarkdownLinkModal({ universeId, categories = [], initialColumn = 0, onS
               </label>
               <label className="dashboard-field dashboard-field-grow">
                 <span>Body (optional)</span>
-                <textarea
+                <PickerInput as="textarea"
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   placeholder="Start writing…"
@@ -591,9 +590,9 @@ function DashboardWidgetCard({
         <button type="button" className="dashboard-icon-btn danger" onClick={() => onDelete(widget)} title="Delete">×</button>
       </div>
       <div className="dashboard-widget-body markdown-body">
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+        <LinkedMarkdown components={markdownComponents}>
           {widget.body || ''}
-        </ReactMarkdown>
+        </LinkedMarkdown>
       </div>
     </article>
   )

@@ -1,0 +1,7 @@
+.ws-related { display:flex; align-items:center; gap:4px; min-width:0; overflow:auto; white-space:nowrap }
+.ws-related input, .ws-related button, .ws-options { background:#202938; color:#e4edf9; border:1px solid #475569; border-radius:5px; font:13px/1.4 system-ui; padding:4px 7px }
+.ws-related input { width:110px }
+.ws-options { z-index:100000; width:min(280px,90vw); max-height:200px; overflow:auto }
+.ws-options button { display:block; width:100%; text-align:left; font:inherit; overflow-wrap:anywhere; background:none; color:inherit; border:0; padding:5px; cursor:pointer }
+.ws-options button:hover, .ws-options button[aria-selected=true], .ws-related button:hover { background:#334968 }
+.ws-ref, .cm-content .ws-ref { border:0; padding:0; background:none; color:#56afff; text-decoration:underline; cursor:pointer; font:inherit }

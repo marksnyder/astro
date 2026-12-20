@@ -1,0 +1,178 @@
+import { useEffect, useRef, useState } from 'react'
+import { formatCategoryHierarchyLabel, getCategoryAncestorChain } from './categoryHierarchy'
+import { createItem } from './explorerCreate'
+import './UniverseExplorer.css'
+
+const keyOf = item => item && `${item.type}:${item.id}`
+const labels = { markdown: 'Markdown', document: 'Document', link: 'Link', diagram: 'Diagram', table: 'Table', script: 'Script' }
+const types = Object.keys(labels)
+
+function Row({ item, active, onOpen, favorites, onFavorite }) {
+  const starred = favorites.includes(keyOf(item))
+  return <div className="ue-row">
+    <button className="ue-item" aria-current={keyOf(active) === keyOf(item) ? 'page' : undefined}
+      onClick={event => onOpen(item, event.detail === 1)} title={item.title}>
+      <small>{item.type}</small><span>{item.title}</span>
+    </button>
+    <button aria-label={starred ? `Remove ${item.title} from favorites` : `Add ${item.title} to favorites`}
+      onClick={() => onFavorite(item)}>{starred ? '★' : '☆'}</button>
+  </div>
+}
+
+export function HomeShelf(props) {
+  const index = new Map(props.items.map(item => [keyOf(item), item]))
+  const resolve = keys => [...new Set(keys)].map(key => index.get(key)).filter(Boolean)
+  const modified = props.items.filter(item => Number.isFinite(Date.parse(item.updated_at)))
+    .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, 6)
+  const sections = { Favorites: resolve(props.favorites), Recent: resolve(props.recent).slice(0, 6), Modified: modified }
+  return <div className="ue-shelf">
+    {Object.entries(sections).map(([label, items]) => <section key={label}>
+      <h3>{label}</h3>
+      {items.map(item => <Row key={keyOf(item)} {...props} item={item} />)}
+      {!items.length && <p>Nothing here yet</p>}
+    </section>)}
+  </div>
+}
+
+function tree(categories, items) {
+  const roots = new Map()
+  const loose = { name: 'Uncategorized', id: null, children: new Map(), items: [] }
+  for (const item of [...items].sort((a, b) => a.title.localeCompare(b.title))) {
+    let branch = roots
+    let node = loose
+    for (const category of getCategoryAncestorChain(categories, item.category_id)) {
+      if (!branch.has(category.id)) branch.set(category.id, { ...category, children: new Map(), items: [] })
+      node = branch.get(category.id)
+      branch = node.children
+    }
+    node.items.push(item)
+  }
+  if (loose.items.length) roots.set(null, loose)
+  return roots
+}
+
+function Branches({ nodes, context }) {
+  return [...nodes.values()].map(node => <Folder key={node.id ?? 'loose'} node={node} context={context} />)
+}
+
+function Folder({ node, context }) {
+  const key = `astro:explorer:${context.universeId}:folder:${node.id}`
+  const [expanded, setExpanded] = useState(() => {
+    try { return globalThis.localStorage?.getItem(key) !== 'closed' } catch { return true }
+  })
+  useEffect(() => {
+    try {
+      if (expanded) localStorage.removeItem(key)
+      else localStorage.setItem(key, 'closed')
+    } catch { /* Optional local layout */ }
+  }, [key, expanded])
+  return <div>
+    <button className="ue-folder" aria-expanded={expanded} aria-pressed={context.categoryId === node.id}
+      onClick={() => { setExpanded(!expanded); context.onCategory(node.id) }}>
+      {expanded ? '▾' : '▸'} {node.emoji} {node.name}
+    </button>
+    <div hidden={!expanded} className="ue-indent">
+      <Branches nodes={node.children} context={context} />
+      {node.items.map(item => <Row key={keyOf(item)} {...context} item={item} />)}
+    </div>
+  </div>
+}
+
+export function UniverseExplorer(props) {
+  return <Explorer key={props.universeId} {...props} />
+}
+
+function NewItem({ createType: type, categories, categoryId, universeId, onCreate, onOpen, onRefresh }) {
+  const dialog = useRef(null)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const current = dialog.current
+    current.showModal()
+    return () => current.close()
+  }, [])
+
+  async function submit(event) {
+    event.preventDefault()
+    if (busy || saved) return
+    setBusy(true)
+    setError('')
+    let item
+    try {
+      item = await createItem(type, universeId, new FormData(event.currentTarget))
+      if (!dialog.current) return
+      setSaved(true)
+      await onRefresh()
+      if (!dialog.current) return
+      if (item.warning) {
+        setError(item.warning)
+        return
+      }
+      onCreate(null)
+      onOpen(item, false)
+    } catch (err) {
+      setError(item ? `${item.warning || 'Item saved.'} Refresh failed: ${err.message}` : err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <dialog className="ue-modal" ref={dialog} aria-label={`New ${labels[type]}`}
+    onCancel={event => { event.preventDefault(); if (!busy) onCreate(null) }}>
+    <form onSubmit={submit}>
+      <h3>New {labels[type]}</h3>
+      {type === 'document' ? <label>File<input type="file" name="file" required /></label>
+        : <label>Title<input name="title" pattern=".*\S.*" required /></label>}
+      {type === 'link' && <label>URL<input name="url" type="url" pattern="https?://.+" placeholder="https://" required /></label>}
+      <label>Category<select name="category" defaultValue={categoryId ?? ''}>
+        <option value="">Uncategorized</option>
+        {categories.map(c => <option key={c.id} value={c.id}>{formatCategoryHierarchyLabel(categories, c.id)}</option>)}
+      </select></label>
+      {error && <p role="alert">{error}</p>}
+      <footer>
+        <button disabled={busy} type="button" onClick={() => onCreate(null)}>{saved ? 'Close' : 'Cancel'}</button>
+        {!saved && <button disabled={busy}>{busy ? 'Creating…' : 'Create'}</button>}
+      </footer>
+    </form>
+  </dialog>
+}
+
+function Explorer(props) {
+  const [menu, setMenu] = useState(false)
+  const [filter, setFilter] = useState('')
+  const visible = filter ? props.items.filter(item => item.type === filter) : props.items
+  const storageKey = `astro:explorer:${props.universeId}:collapsed`
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return globalThis.localStorage?.getItem(storageKey) === 'true' } catch { return false }
+  })
+  function toggle() {
+    setMenu(false)
+    setCollapsed(!collapsed)
+    try { localStorage.setItem(storageKey, String(!collapsed)) } catch { /* Storage disabled */ }
+  }
+  return <aside className="ue-panel" aria-label="Explorer" data-collapsed={collapsed}>
+    <header><button aria-label={`${collapsed ? 'Expand' : 'Collapse'} Explorer`} aria-expanded={!collapsed} onClick={toggle}>{collapsed ? '»' : '«'}</button>
+      {!collapsed && <strong>Explorer</strong>}
+      {!collapsed && <div className="ue-new" onKeyDown={e => { if (e.key === 'Escape') setMenu(false) }}
+        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false) }}>
+        <button aria-expanded={menu} onClick={() => setMenu(!menu)}>+ New</button>
+        {menu && <div>{types.map(type => <button key={type} onClick={() => {
+          setMenu(false)
+          props.onCreate(type)
+        }}>{labels[type]}</button>)}</div>}
+      </div>}
+    </header>
+    {types.includes(props.createType) && <NewItem key={props.createType} {...props} />}
+    <nav hidden={collapsed}>
+      <select aria-label="Filter by type" value={filter} onChange={e => setFilter(e.target.value)}>
+        <option value="">All types</option>
+        {types.map(type => <option key={type} value={type}>{labels[type]}s</option>)}
+      </select>
+      {filter && <button onClick={() => props.onBrowse(filter)}>Browse {labels[filter]}s</button>}
+      <button onClick={() => props.onBrowse('categories')}>Manage categories</button>
+      <Branches nodes={tree(props.categories, visible)} context={props} />
+      {!visible.length && <p>No items</p>}
+    </nav>
+  </aside>
+}

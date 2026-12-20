@@ -99,6 +99,7 @@ from src.scripts import (
 )
 from src.ingest import SUPPORTED_EXTENSIONS, chunk_documents, load_document
 from src.markdowns import (
+    list_explorer_items,
     IMAGES_DIR,
     agent_task_to_dict,
     add_markdown_image,
@@ -794,6 +795,11 @@ def api_serve_markdown_image(filename: str):
 
 
 # ── Documents (archive) ──────────────────────────────────────────────────
+
+
+@app.get("/api/explorer")
+def api_explorer(universe_id: int):
+    return list_explorer_items(universe_id)
 
 
 @app.get("/api/documents", response_model=list[DocumentInfo])

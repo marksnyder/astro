@@ -47,34 +47,58 @@ const TYPE_ICONS = {
   ),
 }
 
-export default function GlobalSearch({ open, onClose, universeId, universes, onSelectResult }) {
-  const [query, setQuery] = useState('')
+function titleJumps(items, term, onOpen) {
+  const jumps = []
+  for (const item of items) {
+    if (!item.title?.toLowerCase().includes(term)) continue
+    jumps.push({ title: item.title, content_type: item.type, item_id: item.id, run: () => onOpen(item) })
+    if (jumps.length === 10) break
+  }
+  return jumps
+}
+
+export default function GlobalSearch({ open, ...props }) {
   const [scope, setScope] = useState('universe')
-  const [results, setResults] = useState([])
-  const [loading, setLoading] = useState(false)
+  return open ? <Palette key={props.universeId} {...props} scope={scope} setScope={setScope} /> : null
+}
+
+function Palette({
+  scope, setScope, onClose, universeId, universes, onSelectResult, commands = [], items = [], onOpen,
+}) {
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState(null)
   const [activeIdx, setActiveIdx] = useState(0)
   const inputRef = useRef(null)
+  const activeRef = useRef(null)
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [activeIdx])
+  const commandOnly = query.trimStart().startsWith('>')
+  const term = query.trim().replace(/^>\s*/, '').toLowerCase()
+  const actions = commands.filter(c => c.label.toLowerCase().includes(term))
+    .map(c => ({ title: c.label, run: c.run, content_type: 'Command' }))
+  const loading = !commandOnly && !!term && results === null
+  const jumps = term && !commandOnly && onOpen ? titleJumps(items, term, onOpen) : []
+  const matches = (results ?? []).filter(r => !jumps.some(j =>
+    j.content_type === r.content_type && j.item_id === (r.document_path ?? r.item_id) &&
+    (scope !== 'global' || r.universe_id === universeId)))
+  const rows = commandOnly ? actions : [...actions, ...jumps, ...matches]
 
   const universesById = Object.fromEntries((universes || []).map(u => [u.id, u.name]))
 
-  useEffect(() => {
-    if (open) {
-      setQuery('')
-      setResults([])
-      setActiveIdx(0)
-      setTimeout(() => inputRef.current?.focus(), 50)
-    }
-  }, [open])
+  function changeSearch(value, nextScope = scope) {
+    if (query === value && scope === nextScope) return
+    setQuery(value)
+    setScope(nextScope)
+    setResults(null)
+    setActiveIdx(0)
+    inputRef.current?.focus()
+  }
 
   useEffect(() => {
-    if (!open) return undefined
     const q = query.trim()
-    if (!q) {
-      setResults([])
-      setLoading(false)
-      return undefined
-    }
-    setLoading(true)
+    if (!q || commandOnly) return
+    const controller = new AbortController()
     const timer = setTimeout(() => {
       const params = new URLSearchParams({ q, k: '25' })
       if (scope === 'global') {
@@ -82,20 +106,20 @@ export default function GlobalSearch({ open, onClose, universeId, universes, onS
       } else if (universeId) {
         params.set('universe_id', String(universeId))
       }
-      fetch(`/api/search?${params}`)
+      fetch(`/api/search?${params}`, { signal: controller.signal })
         .then(r => r.json())
-        .then(data => {
-          setResults(data.results || [])
-          setActiveIdx(0)
-        })
-        .catch(() => setResults([]))
-        .finally(() => setLoading(false))
+        .then(data => { if (!controller.signal.aborted) setResults(data.results || []) })
+        .catch(() => { if (!controller.signal.aborted) setResults([]) })
     }, 250)
-    return () => clearTimeout(timer)
-  }, [query, scope, universeId, open])
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query, scope, universeId, commandOnly])
 
   const pickResult = useCallback((result) => {
-    onSelectResult?.(result)
+    if (result.run) result.run()
+    else onSelectResult?.(result)
     onClose?.()
   }, [onSelectResult, onClose])
 
@@ -107,7 +131,7 @@ export default function GlobalSearch({ open, onClose, universeId, universes, onS
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setActiveIdx(i => Math.min(i + 1, Math.max(results.length - 1, 0)))
+      setActiveIdx(i => Math.min(i + 1, Math.max(rows.length - 1, 0)))
       return
     }
     if (e.key === 'ArrowUp') {
@@ -115,13 +139,11 @@ export default function GlobalSearch({ open, onClose, universeId, universes, onS
       setActiveIdx(i => Math.max(i - 1, 0))
       return
     }
-    if (e.key === 'Enter' && results[activeIdx]) {
+    if (e.key === 'Enter' && rows[activeIdx]) {
       e.preventDefault()
-      pickResult(results[activeIdx])
+      pickResult(rows[activeIdx])
     }
   }
-
-  if (!open) return null
 
   return (
     <div className="global-search-overlay" onClick={onClose}>
@@ -132,11 +154,12 @@ export default function GlobalSearch({ open, onClose, universeId, universes, onS
           </svg>
           <input
             ref={inputRef}
+            autoFocus
             className="global-search-input"
             type="search"
-            placeholder="Search titles and content…"
+            placeholder="Search titles and content, or > for commands…"
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => changeSearch(e.target.value)}
             onKeyDown={onKeyDown}
           />
           <kbd className="global-search-kbd">Esc</kbd>
@@ -145,14 +168,14 @@ export default function GlobalSearch({ open, onClose, universeId, universes, onS
           <button
             type="button"
             className={`global-search-scope-btn ${scope === 'universe' ? 'active' : ''}`}
-            onClick={() => setScope('universe')}
+            onClick={() => changeSearch(query, 'universe')}
           >
             This universe
           </button>
           <button
             type="button"
             className={`global-search-scope-btn ${scope === 'global' ? 'active' : ''}`}
-            onClick={() => setScope('global')}
+            onClick={() => changeSearch(query, 'global')}
           >
             All universes
           </button>
@@ -164,23 +187,24 @@ export default function GlobalSearch({ open, onClose, universeId, universes, onS
           {query.trim() && loading && (
             <div className="global-search-hint">Searching…</div>
           )}
-          {query.trim() && !loading && results.length === 0 && (
+          {query.trim() && !loading && rows.length === 0 && (
             <div className="global-search-hint">No results found.</div>
           )}
-          {results.map((r, idx) => (
+          {rows.map((r, idx) => (
             <button
-              key={`${r.content_type}-${r.item_id || r.document_path || idx}`}
+              key={`${r.universe_id ?? universeId}-${r.content_type}-${r.item_id || r.document_path || idx}`}
+              ref={activeIdx === idx ? activeRef : null}
               type="button"
               className={`global-search-result ${idx === activeIdx ? 'active' : ''}`}
               onClick={() => pickResult(r)}
-              onMouseEnter={() => setActiveIdx(idx)}
+              onMouseMove={() => setActiveIdx(idx)}
             >
               <span className={`global-search-type global-search-type--${r.content_type}`}>
                 {TYPE_ICONS[r.content_type]}
                 {TYPE_LABELS[r.content_type] || r.content_type}
               </span>
               <span className="global-search-result-title">{r.title || 'Untitled'}</span>
-              {scope === 'global' && (
+              {scope === 'global' && !r.run && (
                 <span className="global-search-universe">{universesById[r.universe_id] || `Universe ${r.universe_id}`}</span>
               )}
               {r.snippet && <span className="global-search-snippet">{r.snippet}</span>}

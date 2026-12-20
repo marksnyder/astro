@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { CategoryPicker } from './CategoryTree'
+import { LinkedText, PickerInput } from './WorkspaceLinks'
 import { MoveToUniverseButton } from './MoveToUniverseButton'
 import ContentCanvasShell from './categoryCanvas/ContentCanvasShell'
 import { ActionIconButton, CanvasItemRow } from './categoryCanvas/CanvasItemRow'
@@ -459,7 +460,7 @@ function TableEditorView({ table, categories, onSaved }) {
                           }
                           return (
                             <td key={ci} className="table-cell editing">
-                              <input
+                              <PickerInput
                                 className="table-cell-input"
                                 type={col.type === 'number' ? 'number' : 'text'}
                                 defaultValue={val ?? ''}
@@ -481,7 +482,7 @@ function TableEditorView({ table, categories, onSaved }) {
                         }
                         return (
                           <td key={ci} className="table-cell" onClick={() => setEditingCell(cellKey)}>
-                            {val !== undefined && val !== null && val !== '' ? String(val) : <span className="table-cell-empty">—</span>}
+                            {val !== undefined && val !== null && val !== '' ? <LinkedText text={String(val)} /> : <span className="table-cell-empty">—</span>}
                           </td>
                         )
                       })}
