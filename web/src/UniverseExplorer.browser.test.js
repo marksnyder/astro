@@ -62,6 +62,22 @@ async function readingTree(t) {
   return {page,card}
 }
 
+test('reading waits for a real exit through target loss and minor resize', {skip:!chromium}, async t => {
+  const {page,card} = await readingTree(t)
+  const box = await card.boundingBox()
+  const clientX = box.x + box.width/2, clientY = box.y + box.height/2
+  await page.mouse.move(clientX,clientY)
+  await card.dispatchEvent('pointerout',{pointerType:'mouse',clientX,clientY,relatedTarget:null})
+  await page.waitForTimeout(300)
+  assert.deepEqual(await card.boundingBox(),box)
+  const size = page.viewportSize()
+  await page.setViewportSize({...size,width:size.width+1})
+  await page.waitForTimeout(300)
+  assert.ok((await card.boundingBox()).width >= box.width-1)
+  await page.mouse.move(1,1)
+  await page.waitForSelector('[data-reading]',{state:'detached'})
+})
+
 test('hover survives an overlapping minimap and exits beyond the visible card', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
   const box = await card.boundingBox()

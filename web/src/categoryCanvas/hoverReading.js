@@ -79,13 +79,11 @@ export function enableHoverReading(viewport, zoom, collapseTree) {
   }
   // Continue tracking across overlays outside the viewport's DOM subtree.
   window.addEventListener('pointermove', move, options)
-  window.addEventListener('pointerout', event => {
-    if (held || !candidate || event.pointerType !== 'mouse') return
-    if (!event.relatedTarget) return clear()
-    x = event.clientX
-    y = event.clientY
-    if (!inside(event.relatedTarget, x, y)) scheduleExit()
-  }, options)
+  // Layout and scrolling can fire pointerout without physical movement.
+  // Only track departures via mouse motion or leaving the document itself.
+  document.addEventListener('pointerleave', event => {
+    if (!held && event.pointerType === 'mouse') clear()
+  }, {signal: events.signal})
   viewport.addEventListener('pointerdown', event => {
     clearTimeout(timer)
     if (event.pointerType !== 'mouse') return clear()
@@ -97,7 +95,9 @@ export function enableHoverReading(viewport, zoom, collapseTree) {
   for (const name of ['pointerup','pointercancel']) window.addEventListener(name, release, options)
   // Capturing blur would also dismiss the card when focus moves between buttons.
   window.addEventListener('blur', release, {signal: events.signal})
-  window.addEventListener('resize', clear, options)
+  window.addEventListener('resize', () => {
+    if (candidate && !held) scheduleExit()
+  }, options)
   window.addEventListener('keydown', event => { if (event.key === 'Escape') clear() }, options)
   return () => {
     events.abort()
