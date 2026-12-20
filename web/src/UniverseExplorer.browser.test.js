@@ -62,6 +62,32 @@ async function readingTree(t) {
   return {page,card}
 }
 
+test('reading lock survives a neighbor underneath the opening animation', {skip:!chromium}, async t => {
+  const {page,card} = await readingTree(t)
+  const full = await card.boundingBox()
+  await page.keyboard.press('Escape')
+  const small = await card.boundingBox()
+  const x = full.x + full.width - 24, y = small.y + small.height/2
+  assert.ok(x > small.x + small.width)
+  const neighbor = page.locator('.city-world > .city-district').filter({hasText:'Favorites'})
+  await neighbor.evaluate((el,[x,y]) => {
+    const box = el.getBoundingClientRect(), zoom = box.width/el.offsetWidth
+    el.style.translate = `${(x-box.left-10)/zoom}px ${(y-box.top-10)/zoom}px`
+  },[x,y])
+  await page.mouse.move(1,1)
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await card.evaluate(el=>{ el.style.transitionDelay='200ms' })
+  await card.hover()
+  await page.waitForSelector('[data-reading]')
+  assert.ok(await neighbor.evaluate((el,[x,y])=>el.contains(document.elementFromPoint(x,y)),[x,y]))
+  await page.mouse.move(x,y)
+  await page.waitForTimeout(500)
+  assert.equal(await card.getAttribute('data-reading'),'')
+  assert.ok(Math.abs((await card.boundingBox()).width-full.width)<1)
+  await page.mouse.move(1,1)
+  await page.waitForSelector('[data-reading]',{state:'detached'})
+})
+
 test('reading waits for a real exit through target loss and minor resize', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
   const box = await card.boundingBox()
@@ -105,6 +131,12 @@ test('scrolling and crossing the flyout gap preserve focus until leaving the tre
   assert.equal(await world.evaluate(el=>el.style.transform),view)
   const trigger = card.locator('.city-subcategory-trigger')
   await trigger.click()
+  const parent = await card.boundingBox()
+  const child = await card.locator('.is-nested.is-expanded').boundingBox()
+  const gap = (parent.x + parent.width + child.x)/2
+  await page.mouse.move(gap,child.y+20,{steps:6})
+  await page.waitForTimeout(350)
+  assert.equal(await trigger.getAttribute('aria-expanded'),'true')
   await card.locator('.is-nested .city-district-landmark').hover()
   assert.equal(await card.getAttribute('data-reading'),'')
   await page.mouse.move(1,1)
