@@ -60,6 +60,7 @@ function Row({ item, active, onOpen, favorites, onFavorite, ...actions }) {
 }
 
 export function UniverseCanvas(props) {
+  const [draft, setDraft] = useState(null)
   const index = new Map(props.items.map(item => [keyOf(item), item]))
   const resolve = keys => [...new Set(keys)].map(key => index.get(key)).filter(Boolean)
   const modified = props.items.filter(item => Number.isFinite(Date.parse(item.updated_at)))
@@ -87,6 +88,8 @@ export function UniverseCanvas(props) {
   }
   const stars = new Set(props.favorites)
   return <div className="universe-canvas">
+    {draft && <NewItem {...props} categoryId={draft.categoryId} createType={draft.type}
+      onTypeChange={type=>setDraft({...draft,type})} onCreate={()=>setDraft(null)} />}
     <div className="canvas-tools">
       <input type="search" placeholder="Highlight title or type" aria-label="Highlight on canvas" value={query} onChange={e => setQuery(e.target.value)} />
       <button disabled={!state} aria-expanded={menu} onClick={() => setMenu(!menu)}>Widgets</button>
@@ -113,6 +116,14 @@ export function UniverseCanvas(props) {
         getCategoryBackground={category => custom.get(category.id)?.bg_color}
         renderCategoryActions={category => {
           const widget = custom.get(category.id)
+          if (category.isUncategorized || props.categories.some(c=>c.id === category.key)) {
+            const label = `Add item to ${category.name}`
+            return <button type="button" className="canvas-add" aria-label={label} title={label}
+              onPointerDown={e=>e.stopPropagation()} onClick={e=>{
+                e.stopPropagation()
+                setDraft({type:'markdown',categoryId:category.isUncategorized ? null : category.key})
+              }}>+</button>
+          }
           return widget && <button className="canvas-edit" aria-label={`Edit ${widget.title || widget.tag}`} disabled={!!editing}
             onClick={() => setEditing(widget)}>Edit</button>
         }}
@@ -182,7 +193,7 @@ export function UniverseExplorer(props) {
   return <Explorer {...props} />
 }
 
-function NewItem({ createType: type, categories, categoryId, universeId, onCreate, onOpen, onRefresh }) {
+function NewItem({ createType: type, onTypeChange, categories, categoryId, universeId, onCreate, onOpen, onRefresh }) {
   const dialog = useRef(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -222,8 +233,12 @@ function NewItem({ createType: type, categories, categoryId, universeId, onCreat
     onCancel={event => { event.preventDefault(); if (!busy) onCreate(null) }}>
     <form onSubmit={submit}>
       <h3>New {labels[type]}</h3>
-      {type === 'document' ? <label>File<input type="file" name="file" required /></label>
-        : <label>Title<input name="title" pattern=".*\S.*" required /></label>}
+      {onTypeChange && <label>Item type<select value={type} disabled={busy || saved}
+        onChange={e=>{ setError(''); onTypeChange(e.target.value) }}>
+        {types.map(value=><option key={value} value={value}>{labels[value]}</option>)}
+      </select></label>}
+      {type === 'document' ? <label key="file">File<input type="file" name="file" required /></label>
+        : <label key="title">Title<input name="title" pattern=".*\S.*" required /></label>}
       {type === 'link' && <label>URL<input name="url" type="url" pattern="https?://.+" placeholder="https://" required /></label>}
       <label>Category<select name="category" defaultValue={categoryId ?? ''}>
         <option value="">Uncategorized</option>

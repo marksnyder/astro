@@ -140,9 +140,27 @@
 .ue-new > div { position: absolute; right: 0; padding: 4px; z-index: 5; min-width: 140px; display: grid; }
 .ue-panel .ue-new > button, .ue-modal footer button:last-child { background: var(--bg-user); }
 .ue-modal { margin: auto; padding: 20px; width: min(380px, 90vw); }
+dialog.ue-modal {
+  background:linear-gradient(145deg,#192f49f7,#0d172afc);
+  border:1px solid #7abff880; border-radius:16px; color:#e6f3ff;
+  box-shadow:0 16px 56px #0008,inset 0 1px #ffffff10;
+}
+.ue-modal h3 { color:#a2ddff; }
+dialog.ue-modal :is(select,input) { padding:9px; background:#09172a; color:#edf5ff; border:1px solid #445f7d; border-radius:8px; min-width:0; }
+.universe-canvas .canvas-add {
+  position:relative; pointer-events:auto; cursor:pointer; z-index:6;
+  display:grid; place-items:center; flex:none; padding:0; width:28px; height:28px;
+  color:#d8efff; background:#14273d; border:1px solid #6ba8ce; border-radius:8px; font-size:20px; line-height:1;
+}
+.universe-canvas .city-district-header > .canvas-add { position:absolute; right:49px; }
+.universe-canvas .city-district-header:has(> .canvas-add) .city-district-landmark { padding-right:82px; }
+.universe-canvas .canvas-add:is(:hover,:focus-visible) { background:#255379; border-color:#b6eaff; }
 .ue-modal::backdrop { background: rgb(0 0 0 / 45%); }
 .ue-modal form, .ue-modal label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.ue-modal footer { display: flex; justify-content: flex-end; gap: 8px; }
+.ue-modal footer { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
+dialog.ue-modal footer button { background:#172c45; color:#e1efff; border:1px solid #506b89; border-radius:8px; padding:8px 16px; font:inherit; cursor:pointer; }
+dialog.ue-modal footer button[type=submit], dialog.ue-modal footer button:not([type]) { color:#09172a; background:#94d9ff; font-weight:600; }
+dialog.ue-modal footer button:hover { border-color:#c0eaff; }
 .ue-modal button:disabled { opacity: .6; cursor: wait; }
 .ue-panel select, .ue-modal input {
   color: inherit;

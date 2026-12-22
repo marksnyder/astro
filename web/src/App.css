@@ -163,10 +163,10 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
-.app-body:has(.dashboard-grid, .universe-canvas) .workspace-tab.active {
+.app-body:has(.dashboard-grid, .universe-canvas, .markdown-inline-editor, .script-editor-view, .table-editor-view) .workspace-tab.active {
   background:#16324e; color:#99e5ff;
 }
-.app-body:has(.dashboard-grid, .universe-canvas) .workspace-tabs-bar { background:#0b1424dd; }
+.app-body:has(.dashboard-grid, .universe-canvas, .markdown-inline-editor, .script-editor-view, .table-editor-view) .workspace-tabs-bar { background:#0b1424dd; }
 .workspace-tab-home {
   flex-shrink: 0;
 }
@@ -6280,6 +6280,36 @@
 }
 
 /* ── Markdown inline editor ───────────────────────────── */
+
+/* Scope the glass surfaces to desktop Universe editors, not embedded widgets. */
+.main-panel :is(.markdown-inline-editor,.table-editor-view,.script-editor-view) {
+  --editor-tint:#96dfff;
+  background:radial-gradient(ellipse at 18% 0%,#24659730,transparent 62%),linear-gradient(145deg,#0b172945,#17122c42);
+}
+.main-panel .table-editor-view { --editor-tint:#86e7c8; }
+.main-panel .script-editor-view { --editor-tint:#ceb3ff; }
+.main-panel .diagram-editor-view { --editor-tint:#ffc68d; }
+.main-panel :is(.markdown-inline-editor,.table-editor-view,.script-editor-view) :is(.markdown-title-input,.category-select,.md-editor-wrapper,.markdown-preview,.diagram-source-textarea,.script-editor-codemirror-wrap,.table-columns-section,.script-editor-output) {
+  background:linear-gradient(135deg,#14263bd9,#0b1526df);
+  border-color:color-mix(in srgb,var(--editor-tint) 38%,transparent);
+  border-radius:12px;
+  box-shadow:inset 0 1px #ffffff0d,0 6px 18px #0002;
+}
+.main-panel :is(.markdown-inline-editor,.table-editor-view,.script-editor-view) .markdown-title-input {
+  color:var(--editor-tint); font-weight:600;
+}
+.main-panel :is(.markdown-inline-editor,.table-editor-view,.script-editor-view) :is(.markdown-title-input,.category-select,.md-editor-wrapper,.diagram-source-textarea):focus-within {
+  border-color:var(--editor-tint); box-shadow:0 0 0 2px #74bbff24;
+}
+.main-panel .markdown-inline-editor .md-toolbar,
+.main-panel .script-editor-view .script-editor-output-header,
+.main-panel .table-editor-view .table-data-toolbar {
+  background:linear-gradient(105deg,#1b3953bb,#16243dbb); border-color:#78bff84d;
+}
+.main-panel .markdown-inline-editor .md-toolbar-btn { color:#c4e6ff; border-radius:6px; }
+.main-panel .markdown-inline-editor .md-toolbar-btn:is(:hover,:focus-visible) { color:white; background:#386487; }
+.main-panel .markdown-inline-editor .markdown-preview :is(h1,h2,h3) { color:#b0e2ff; border-color:#83caff44; }
+.main-panel .markdown-inline-editor .markdown-preview a { color:#86d5ff; }
 
 .markdown-inline-editor {
   height: 100%;

@@ -37,7 +37,7 @@ async function mount(t, canvas = false, tree = false) {
       const [type, create] = useState(null)
       const [category, select] = useState(null)
       if (${canvas}) return <UniverseCanvas universeId={7} items={${tree} ? Array.from({length:18},(_,id)=>({type:'markdown',id,title:'Note '+id,category_id:id===17?2:1})) : []}
-        categories={${tree} ? [{id:1,name:'Root'},{id:2,name:'Sub',parent_id:1}] : []} favorites={[]} recent={[]} />
+        categories={${tree} ? [{id:1,name:'Root'},{id:2,name:'Sub',parent_id:1}] : []} favorites={[]} recent={[]} onRefresh={()=>events.push("refresh")} onOpen={item=>events.push(item.title)} />
       return <UniverseExplorer items={['markdown','script','document','diagram','table','link'].map(type => ({type,id:1,title:type+' title',category_id:2}))}
         categories={[{name:'Parent',id:1},{name:'Child',id:2,parent_id:1}]} universeId={7}
         createType={type} onCreate={create} categoryId={category} onCategory={select}
@@ -59,6 +59,33 @@ async function readingTree(t) {
   const card = page.locator('.city-world > .city-district').filter({hasText:'Root'})
   return {page,card}
 }
+
+test('quick add uses the Canvas category and nested destination without dragging', {skip:!chromium}, async t => {
+  const {page,card} = await readingTree(t)
+  const box = await card.boundingBox()
+  assert.equal(await page.getByLabel('Add item to Favorites').count(),0)
+  await card.getByLabel('Add item to Root').click()
+  const dialog = page.getByRole('dialog')
+  assert.equal(await dialog.getByLabel('Category').inputValue(),'1')
+  assert.equal(await dialog.getByLabel('Item type').locator('option').count(),6)
+  await dialog.getByLabel('Item type').selectOption('link')
+  await dialog.getByLabel('URL').waitFor()
+  await dialog.getByText('Cancel').click()
+  assert.deepEqual(await card.boundingBox(),box)
+  await card.getByLabel('Sub',{exact:true}).click()
+  await page.getByLabel('Add item to Sub').click()
+  assert.equal(await dialog.getByLabel('Category').inputValue(),'2')
+  let data
+  await page.route('**/api/markdowns?universe_id=7',route=>{
+    data = route.request().postDataJSON()
+    return route.fulfill({json:{id:999}})
+  })
+  await dialog.getByLabel('Title').fill('Test note')
+  await dialog.getByText('Create',{exact:true}).click()
+  await dialog.waitFor({state:'detached'})
+  assert.deepEqual(data,{title:'Test note',category_id:2,body:''})
+  assert.deepEqual(await page.evaluate(()=>window.events),['refresh','Test note'])
+})
 
 test('stable hover, click details, filter, drill down and dismiss', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
