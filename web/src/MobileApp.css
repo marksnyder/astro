@@ -2091,8 +2091,21 @@ html.m-mobile-shell #root {
   display: none;
 }
 
+.m-dashboard-shell .dashboard-widget-body {
+  overflow-wrap: anywhere;
+}
+
+.m-dashboard-shell .dashboard-widget-body :is(pre, table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .m-dashboard-shell .dashboard-column-wrap {
-  flex: 0 0 calc(100% - 24px);
+  /* The flex basis already excludes the grid gutters. Don't let wide widgets
+     raise the automatic minimum width of an individual snap target. */
+  flex: 0 0 100%;
+  min-width: 0;
   scroll-snap-align: start;
   scroll-snap-stop: always;
   min-height: 0;
