@@ -604,7 +604,7 @@ function DashboardWidgetCard({
     >
       <div className="dashboard-widget-toolbar">
         <span className="dashboard-widget-drag" title="Drag to reorder">⋮⋮</span>
-        <code className="dashboard-widget-tag">{widget.tag}</code>
+        <code className="dashboard-widget-tag" title={widget.tag}>{widget.title || widget.tag}</code>
         <span style={{ flex: 1 }} />
         <BgColorPopover
           value={widget.bg_color}

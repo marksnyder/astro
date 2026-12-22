@@ -130,6 +130,7 @@ export function buildCategoryLayout({
   uncategorizedPos = null,
   includeUncategorized = true,
   expandedCategoryIds = new Set(),
+  rootSize = null,
 }) {
   const itemsByCategory = new Map()
   const categoryById = new Map()
@@ -246,7 +247,10 @@ export function buildCategoryLayout({
     rootKeys.push('uncategorized')
   }
 
-  const rooted = rootKeys.map((key) => layoutCategoryNode(key, 0))
+  const rooted = rootKeys.map((key) => {
+    const node = layoutCategoryNode(key, 0)
+    return rootSize ? rootSize(node) : node
+  })
 
   const count = Math.max(rooted.length, 1)
   const rootCols = Math.max(1, Math.ceil(Math.sqrt(count)))

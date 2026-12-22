@@ -163,6 +163,10 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+.app-body:has(.dashboard-grid, .universe-canvas) .workspace-tab.active {
+  background:#16324e; color:#99e5ff;
+}
+.app-body:has(.dashboard-grid, .universe-canvas) .workspace-tabs-bar { background:#0b1424dd; }
 .workspace-tab-home {
   flex-shrink: 0;
 }
@@ -627,6 +631,36 @@
   overflow-x: hidden;
   align-self: stretch;
 }
+
+/* Keep the four column drop zones transparent over the shared Astro sky. */
+.app-body:has(.dashboard-grid, .universe-canvas) .astro-space-logo {
+  width:min(65vw,78vh); height:min(65vw,78vh); opacity:.36;
+}
+.dashboard-grid .dashboard-column-wrap {
+  border-radius:18px; border:1px solid #b5cfff35; background:#739df009; padding-top:6px;
+}
+.dashboard-grid .dashboard-column:not(.drop-target) { border-color:transparent; background:transparent; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link) {
+  --glass:#94d9ff;
+  border-radius:14px; border-style:solid; border-color:color-mix(in srgb,var(--glass) 42%,transparent);
+  backdrop-filter:blur(2px); box-shadow:0 8px 22px #0002,inset 0 1px #ffffff0e;
+  background-image:linear-gradient(130deg,color-mix(in srgb,var(--glass) 9%,#0b162477),#08142585);
+}
+.dashboard-grid .dashboard-widget { padding:14px; }
+.dashboard-grid .dashboard-widget-toolbar { padding-bottom:9px; border-bottom:1px solid #ffffff20; }
+.dashboard-grid .dashboard-widget-tag { color:var(--glass); font-family:inherit; font-size:14px; font-weight:600; background:none; padding:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dashboard-grid .dashboard-widget-drag { color:var(--glass); text-shadow:0 0 10px var(--glass); }
+.dashboard-grid .dashboard-widget-body { font-size:14px; line-height:1.6; color:#edf4ff; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link):hover { border-color:var(--glass); }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="slate"] { --glass:#c1cede; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="red"] { --glass:#ff9a99; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="orange"] { --glass:#ffb576; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="yellow"] { --glass:#ffe08b; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="green"] { --glass:#a0e793; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="teal"] { --glass:#76e7d1; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="blue"] { --glass:#91baff; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="purple"] { --glass:#d2adff; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="pink"] { --glass:#fca6d8; }
 
 .dashboard-column.drop-target {
   border-color: var(--accent);

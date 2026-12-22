@@ -4,7 +4,8 @@ import {
   findCategoryInTree,
   ITEM_CARD_W,
 } from './buildCategoryLayout'
-import { enableHoverReading } from './hoverReading'
+import { BoardBody, Details } from './Board'
+import { sizeCard, useBoard } from './useBoard'
 import './categoryCanvas.css'
 
 const MIN_ZOOM = 0.2
@@ -81,7 +82,6 @@ function FocusPin({ category, view, storageKey, collapseTree }) {
 
   function toggle() {
     const card = button.current.closest('.city-district')
-    card.removeAttribute('data-reading')
     if (pinned) collapseTree(card)
     setPinned(!pinned)
     try {
@@ -101,6 +101,7 @@ function FocusPin({ category, view, storageKey, collapseTree }) {
 function CategorySection({
   category,
   focusPin,
+  board,
   activeCategory,
   movingCategoryId,
   matchIds,
@@ -118,6 +119,10 @@ function CategorySection({
   return (
     <section
       data-category-id={category.id}
+      data-selected={board?.path[0] === category.id}
+      onClick={board ? e=>{
+        if (!e.target.closest('button,a,input,select')) board.open(category,e.currentTarget)
+      } : undefined}
       className={[
         'city-district',
         category.depth > 0 ? 'is-nested' : '',
@@ -142,22 +147,25 @@ function CategorySection({
         <button
           type="button"
           className="city-district-landmark"
-          title={canDrag ? 'Drag to move category' : `Close ${category.name}`}
+          title={board ? 'Click to explore · Drag to move' : canDrag ? 'Drag to move category' : `Close ${category.name}`}
           onPointerDown={canDrag ? ((event) => onCategoryPointerDown(event, category)) : undefined}
-          onClick={canDrag ? undefined : (() => onToggleCategory(category.id))}
+          onClick={board ? e=>{
+            if (!e.detail) board.open(category,e.currentTarget.closest('.city-district'))
+          } : canDrag ? undefined : (() => onToggleCategory(category.id))}
           aria-expanded={canDrag ? undefined : isExpanded}
           style={canDrag ? undefined : { cursor: 'pointer' }}
         >
           <span className="city-district-glyph">{category.emoji}</span>
           <div>
             <h3>{category.name}</h3>
+            {board && <small>{category.itemNodes[0]?.item.widget ? 'Widget' : `${category.itemNodes[0]?.item.hint ? 0 : category.totalItemCount} items`}</small>}
           </div>
         </button>
         {renderCategoryActions?.(category, extra)}
         {focusPin}
       </div>
 
-      {category.itemNodes.length > 0 && (
+      {board ? <BoardBody card={category} {...{board,renderItem,matchIds}}/> : category.itemNodes.length > 0 && (
         <div
           className={`city-district-items ${category.hasItemOverflow ? 'has-overflow' : ''}`}
           style={{
@@ -185,7 +193,7 @@ function CategorySection({
         </div>
       )}
 
-      {category.children.map((child) => {
+      {!board && category.children.map((child) => {
         const childExpanded = expandedCategoryIds.has(child.id)
         return (
           <div className="city-child-branch" key={child.id}>
@@ -271,10 +279,18 @@ export default function CategoryCanvas({
       return next
     })
   }, [])
-  const hoverEnabled = contentType === 'universe' && items.length > 0
-  useEffect(() => {
-    if (hoverEnabled && viewportRef.current) return enableHoverReading(viewportRef.current, zoom, collapseTree)
-  }, [hoverEnabled, zoom, pan.x, pan.y, collapseTree])
+  const universe = contentType === 'universe'
+  const board = useBoard(viewStorageKey)
+  const cards = universe ? board.cards : null
+  const detailOpen = universe && board.path.length > 0
+  useEffect(()=>{
+    if (!detailOpen) return
+    function escape(e) {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"], :popover-open')) board.close()
+    }
+    window.addEventListener('keydown',escape)
+    return ()=>window.removeEventListener('keydown',escape)
+  },[detailOpen,board])
 
   const applyView = useCallback((nextView) => {
     viewRef.current = nextView
@@ -293,6 +309,7 @@ export default function CategoryCanvas({
       uncategorizedPos,
       includeUncategorized,
       expandedCategoryIds,
+      rootSize: cards ? card=>sizeCard(card,cards[card.id]) : null,
     }),
     [
       categories,
@@ -304,7 +321,7 @@ export default function CategoryCanvas({
       positionMap,
       uncategorizedPos,
       includeUncategorized,
-      expandedCategoryIds,
+      expandedCategoryIds, cards,
     ],
   )
 
@@ -440,6 +457,8 @@ export default function CategoryCanvas({
       '.city-tower, .city-minimap, .city-controls, .city-district-chip, .city-district-landmark, .city-district-open-all, .city-item-actions, a, button',
     )) return
     if (categoryDrag.current) return
+    if (universe && event.target.closest('.city-district')) return
+    if (detailOpen) board.close()
     panState.current = {
       startX: event.clientX,
       startY: event.clientY,
@@ -527,6 +546,7 @@ export default function CategoryCanvas({
         x: Math.max(0, drag.originX + dx),
         y: Math.max(0, drag.originY + dy),
       }
+      if (!drag.moved && universe) board.open({id:drag.id},drag.element)
       if (drag.moved) {
         setPositionOverrides((current) => ({ ...current, [drag.id]: finalPos }))
         await onMoveCategory?.(drag.id, finalPos.x, finalPos.y)
@@ -561,9 +581,16 @@ export default function CategoryCanvas({
 
   return (
     <div className="city-shell">
+      {detailOpen && <Details key={JSON.stringify(board.path)} groups={layout.categoryGroups} {...{board,renderItem,renderCategoryActions}}/>}
       <div className="city-hud">
         <div className="city-controls">
           <button type="button" onClick={() => zoomBy(-0.1)} aria-label="Zoom out">−</button>
+          {universe && <button type="button" onClick={()=>{
+            const vp = viewportRef.current
+            const bounds = layout.contentBounds
+            const z = clampZoomValue(Math.min(1,(vp.clientWidth-48)/bounds.width,(vp.clientHeight-64)/bounds.height))
+            applyView({zoom:z,pan:constrainPan({x:vp.clientWidth/2-bounds.centerX*z,y:vp.clientHeight/2-bounds.centerY*z},z)})
+          }}>Fit all</button>}
           <button type="button" onClick={resetView} aria-label="Reset view">Reset</button>
           <button type="button" onClick={() => zoomBy(0.1)} aria-label="Zoom in">+</button>
         </div>
@@ -597,7 +624,8 @@ export default function CategoryCanvas({
             <CategorySection
               key={category.id}
               category={category}
-              focusPin={hoverEnabled && <FocusPin category={category} view={view} storageKey={viewStorageKey} collapseTree={collapseTree} />}
+              board={universe ? board : null}
+              focusPin={universe && <FocusPin category={category} view={view} storageKey={viewStorageKey} collapseTree={collapseTree} />}
               activeCategory={activeCategory}
               movingCategoryId={movingCategoryId}
               matchIds={matchIds}
