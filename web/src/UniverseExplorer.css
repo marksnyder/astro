@@ -7,15 +7,30 @@
 }
 .universe-canvas .city-grid-floor, .universe-canvas .city-fog { display:none; }
 .universe-canvas .city-district { cursor:pointer; }
-.universe-canvas .city-district > .city-district-platform {
+.universe-canvas .city-district:not(.is-nested) > .city-district-platform,
+.universe-canvas .city-district:not(.is-nested):is(:hover,.is-active) > .city-district-platform {
   border-radius:16px; filter:none;
+}
+.universe-canvas .city-district > .city-district-platform {
   box-shadow:0 8px 22px #0003,inset 0 1px #ffffff12;
 }
 .universe-canvas .city-district:is(:hover,[data-selected=true]) > .city-district-platform {
   border-color:var(--card-color,var(--district-accent));
   box-shadow:0 0 18px color-mix(in srgb,var(--card-color,var(--district-accent)) 22%,transparent);
 }
-.universe-canvas .city-district > .city-district-platform:not([data-bg-color]) { background:transparent; }
+.universe-canvas .city-district > .city-district-platform:not([data-bg-color]),
+.universe-canvas .board-details:not([data-bg-color]) { background:#1a2638; }
+.universe-canvas .dashboard-color-trigger.is-default .dashboard-color-dot,
+.universe-canvas .dashboard-color-swatch.is-default { background:#1a2638; }
+.universe-canvas [data-bg-color=graphite] { --card-color:#8792a5; }
+.universe-canvas [data-bg-color=coral] { --card-color:#ff8972; }
+.universe-canvas [data-bg-color=amber] { --card-color:#ffbe45; }
+.universe-canvas [data-bg-color=lime] { --card-color:#cbef67; }
+.universe-canvas [data-bg-color=emerald] { --card-color:#52da99; }
+.universe-canvas [data-bg-color=cyan] { --card-color:#59e1ff; }
+.universe-canvas [data-bg-color=indigo] { --card-color:#8997ff; }
+.universe-canvas [data-bg-color=violet] { --card-color:#ba78ff; }
+.universe-canvas [data-bg-color=rose] { --card-color:#ff729a; }
 .universe-canvas [data-bg-color=slate] { --card-color:#c1cede; }
 .universe-canvas [data-bg-color=red] { --card-color:#ff9a99; }
 .universe-canvas [data-bg-color=orange] { --card-color:#ffb576; }
@@ -25,8 +40,10 @@
 .universe-canvas [data-bg-color=blue] { --card-color:#91baff; }
 .universe-canvas [data-bg-color=purple] { --card-color:#d2adff; }
 .universe-canvas [data-bg-color=pink] { --card-color:#fca6d8; }
-.universe-canvas .city-district-platform[data-bg-color], .universe-canvas .board-rows .board-folder[data-bg-color] {
-  background:color-mix(in srgb,var(--card-color) 22%,transparent);
+.universe-canvas .city-district-platform[data-bg-color],
+.universe-canvas .board-details[data-bg-color],
+.universe-canvas .board-rows .board-folder[data-bg-color] {
+  background:color-mix(in srgb,var(--card-color,#94a3b8) 22%,#091422);
   border:1px solid color-mix(in srgb,var(--card-color) 45%,transparent);
 }
 .universe-canvas .city-district-landmark h3 { font-size:18px; line-height:1.3; color:color-mix(in srgb,var(--district-accent),white 45%); }
@@ -65,7 +82,6 @@
 .universe-canvas .city-hud { top:auto; bottom:10px; right:auto; }
 .universe-canvas .city-controls button { width:auto; min-width:34px; padding:0 9px; font-size:13px; }
 .universe-canvas .city-controls { margin:0; background:#09162dea; border-radius:10px; }
-.universe-canvas .board-details { background:linear-gradient(160deg,#132844,#091425); }
 .universe-canvas .board-rows .city-tower-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .universe-canvas .board-rows .city-item-action { color:#c1d3ef; opacity:1; }
 
@@ -130,7 +146,8 @@ dialog.ue-modal :is(select,input) { padding:9px; background:#09172a; color:#edf5
   .board-heading .dashboard-color-popover { position:fixed; top:28vh; right:50%; transform:translateX(50%); }
 }
 .board-heading .accent-label { display:block; margin:12px 0 8px; font-size:12px; color:#b7ccdf; }
-.board-heading .board-settings { margin:0; justify-content:space-between; gap:4px; }
+.board-heading .board-settings { display:grid; grid-template-columns:repeat(6,19px); margin:0; justify-content:space-between; gap:10px 4px; }
+.board-heading .dashboard-color-popover { max-height:55vh; overflow:auto; }
 .board-heading .board-settings button { padding:0; border-radius:50%; }
 .city-district-header > .category-actions { position:absolute; right:10px; }
 :is(.city-district,.board-details):hover .category-actions,.category-actions:focus-within { opacity:1; }

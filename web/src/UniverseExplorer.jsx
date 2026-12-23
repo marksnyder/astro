@@ -130,7 +130,7 @@ function Explorer(props) {
         getItemTitle={row => row.item?.title ?? row.hint}
         positionMap={positions} uncategorizedPos={positions.uncategorized}
         onMoveCategory={async (tag,x,y) => { if (!await save({action:'move',tag,x,y})) setGeneration(n => n+1) }}
-        getCategoryBackground={category => custom.get(category.id)?.bg_color || category.background}
+        getCategoryBackground={category => custom.get(category.id)?.bg_color || prefs.colors?.[category.key] || undefined}
         renderCategoryActions={(category, context) => {
           const detail = context?.detail
           const widget = custom.get(category.id)
@@ -144,10 +144,12 @@ function Explorer(props) {
               <EmojiPopover key={source.id} emoji={source.emoji} triggerEmoji="☺"
                 onSelect={emoji=>props.onCategoryAction('emoji',{id:source.id,emoji})}
                 onClear={()=>props.onCategoryAction('emoji',{id:source.id,emoji:null})} />
-              <BgColorPopover value={prefs.colors?.[source.id]}
-                onChange={color=>update({colors:{...prefs.colors,[source.id]:color}})}>
+            </>}
+            {detail && <BgColorPopover value={prefs.colors?.[category.key]}
+                onChange={color=>update({colors:{...prefs.colors,[category.key]:color}})}>
                 {context.accents && <><span className="accent-label">Accent</span>{context.accents}</>}
-              </BgColorPopover>
+              </BgColorPopover>}
+            {detail && source && <>
               <button title={isHidden ? 'Show category' : 'Hide category'} aria-label={`${isHidden ? 'Show' : 'Hide'} ${category.name}`} onClick={()=>{
                 if (isHidden) hidden.delete(source.id)
                 else hidden.add(source.id)

@@ -16,6 +16,15 @@ const DASHBOARD_BG_COLORS = [
   { id: 'blue', label: 'Blue', swatch: '#3794ff' },
   { id: 'purple', label: 'Purple', swatch: '#8f6ad4' },
   { id: 'pink', label: 'Pink', swatch: '#cc5a9c' },
+  { id: 'graphite', label: 'Graphite', swatch: '#65748a' },
+  { id: 'coral', label: 'Coral', swatch: '#e76f61' },
+  { id: 'amber', label: 'Amber', swatch: '#d99013' },
+  { id: 'lime', label: 'Lime', swatch: '#93bb31' },
+  { id: 'emerald', label: 'Emerald', swatch: '#19996b' },
+  { id: 'cyan', label: 'Cyan', swatch: '#18a6cc' },
+  { id: 'indigo', label: 'Indigo', swatch: '#5968d5' },
+  { id: 'violet', label: 'Violet', swatch: '#9843da' },
+  { id: 'rose', label: 'Rose', swatch: '#c93968' },
 ]
 
 function getBgColorMeta(colorId) {

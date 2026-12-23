@@ -517,6 +517,15 @@
 .dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="blue"] { --glass:#91baff; }
 .dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="purple"] { --glass:#d2adff; }
 .dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="pink"] { --glass:#fca6d8; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="graphite"] { --glass:#8792a5; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="coral"] { --glass:#ff8972; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="amber"] { --glass:#ffbe45; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="lime"] { --glass:#cbef67; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="emerald"] { --glass:#52da99; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="cyan"] { --glass:#59e1ff; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="indigo"] { --glass:#8997ff; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="violet"] { --glass:#ba78ff; }
+.dashboard-grid :is(.dashboard-widget,.dashboard-markdown-link)[data-bg-color="rose"] { --glass:#ff729a; }
 
 .dashboard-column.drop-target {
   border-color: var(--accent);

@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 
-const palette = ['#94d9ff','#72e6c2','#d2adff','#ffc37d','#ff9ab2','#c9df88']
+const palette = ['#94d9ff','#72e6c2','#d2adff','#ffc37d','#ff9ab2','#c9df88',
+  '#78a4ff','#51dcf5','#ab96ff','#ff826e','#ffe477','#bccada']
 
 function Resize({card,board}) {
   const drag = useRef(null)
@@ -54,7 +55,7 @@ export function BoardBody(props) {
   </>
 }
 
-export function Details({board,groups,renderItem,renderCategoryActions}) {
+export function Details({board,groups,renderItem,renderCategoryActions,getCategoryBackground}) {
   const [filter,setFilter] = useState('')
   const title = useRef(null)
   const root = groups.find(c=>c.id===board.path[0])
@@ -72,7 +73,7 @@ export function Details({board,groups,renderItem,renderCategoryActions}) {
       {palette.map(color=><button key={color} aria-label={`Accent ${color}`} aria-pressed={root.color.accent===color} style={{background:color}} onClick={()=>board.update(root.id,{accent:color})}/>)}
     </div>
   return <div className="board-shade" onClick={e=>{if(e.target===e.currentTarget) board.close()}}>
-    <section className="board-details" role="dialog" aria-modal="true" aria-label="Container details" style={{'--district-accent':root.color.accent}}>
+    <section className="board-details" data-bg-color={getCategoryBackground?.(root)} role="dialog" aria-modal="true" aria-label="Container details" style={{'--district-accent':root.color.accent}}>
     <div className="board-heading"><h2 tabIndex={-1} ref={title}><span aria-hidden="true">{card.emoji} </span>{card.name}</h2>{renderCategoryActions?.(card, {detail:true,close:board.close,accents})}<button title="Close details" aria-label="Close details" onClick={board.close}>×</button></div>
     {trail.map((ancestor,i)=><button key={ancestor.id} onClick={()=>board.setPath(board.path.slice(0,i+1))}>‹ {ancestor.name}</button>)}
     {(widget || card.isUncategorized) && accents}

@@ -15,7 +15,8 @@ class Request(BaseModel, extra='forbid', strict=True):
     pass
 
 
-CanvasColor = Literal['default', 'slate', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink']
+CanvasColor = Literal['default', 'slate', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink',
+                      'graphite', 'coral', 'amber', 'lime', 'emerald', 'cyan', 'indigo', 'violet', 'rose']
 
 
 class Upsert(Request):

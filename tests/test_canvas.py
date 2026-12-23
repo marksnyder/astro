@@ -37,6 +37,11 @@ class CanvasTest(unittest.TestCase):
         self.assertEqual(len(self.client.get('/api/canvas?universe_id=1').json()['widgets']), 2)
         self.assertEqual(self.client.get(dashboard).json(), before)
 
+    def test_extended_palette(self):
+        for color in 'graphite coral amber lime emerald cyan indigo violet rose'.split():
+            state = self.post('upsert', tag='palette', bg_color=color)
+            self.assertEqual(state['widgets'][-1]['bg_color'], color)
+
     def test_widget_palette(self):
         self.post('upsert', tag='news', bg_color='blue', create_only=True)
         for fields in (dict(bg_color='bad'), dict(create_only=True, body='duplicate')):

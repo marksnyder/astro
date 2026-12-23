@@ -8,7 +8,7 @@ import { Buffer } from 'node:buffer'
 const require = createRequire(import.meta.url)
 let chromium
 try { chromium = require('playwright').chromium } catch { /* optional browser */ }
-async function mount(t, canvas = false, tree = false, extraFolders = 0) {
+async function mount(t, canvas = false, tree = false, extraFolders = 0, loose = false) {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
@@ -38,7 +38,7 @@ async function mount(t, canvas = false, tree = false, extraFolders = 0) {
       const category = 2
       const [universe,switchTo] = useState(7)
       window.switchTo = switchTo
-      if (${canvas}) return <UniverseCanvas universeId={universe} items={${tree} && universe===7 ? Array.from({length:18},(_,id)=>({type:'markdown',id,title:'Note '+id,category_id:id===17?2:1})) : []}
+      if (${canvas}) return <UniverseCanvas universeId={universe} items={${tree} && universe===7 ? Array.from({length:18},(_,id)=>({type:'markdown',id,title:'Note '+id,category_id:${loose} && id===0?null:id===17?2:1})) : []}
         onCategoryAction={(action,payload)=>events.push([action,payload])}
         categories={${tree} ? [{id:1,name:'Root',emoji:'🌲'},{id:2,name:'Sub',emoji:'🍃',parent_id:1},{id:3,name:'Empty',parent_id:1},
           ...Array.from({length:${extraFolders}},(_,i)=>({id:4+i,name:'Team '+i,parent_id:1}))] : []}
@@ -236,7 +236,9 @@ test('hidden branches and Show hidden persist per universe without orphan rows',
 test('category emoji and background settings', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
   const platform = card.locator('.city-district-platform')
-  assert.deepEqual(await platform.evaluate(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.backgroundImage]}),['rgba(0, 0, 0, 0)','none'])
+  const fill = target => target.evaluate(el=>getComputedStyle(el).backgroundColor)
+  assert.equal(await fill(platform),'rgb(26, 38, 56)')
+  assert.equal(await platform.evaluate(el=>getComputedStyle(el).filter),'none')
   const borderMatches = (target, variable) => target.evaluate((el, property)=>{
     const probe = document.createElement('span')
     probe.style.color = `color-mix(in srgb,var(${property}) 45%,transparent)`
@@ -253,7 +255,13 @@ test('category emoji and background settings', {skip:!chromium}, async t => {
   assert.equal(await pane.locator('select,form').count(),0)
   await page.addStyleTag({path:new URL('./App.css',import.meta.url).pathname})
   await pane.getByLabel('Background color: Default').click()
+  assert.equal(await pane.getByRole('radio').count(),19)
+  assert.equal(await pane.getByRole('group',{name:'Accent color'}).getByRole('button').count(),12)
   await pane.getByTitle('Blue',{exact:true}).click()
+  const selectedFill = await fill(platform)
+  assert.notEqual(selectedFill,'rgb(26, 38, 56)')
+  assert.doesNotMatch(selectedFill,/rgba|\//)
+  assert.equal(await fill(pane),selectedFill)
   assert.equal(await platform.getAttribute('data-bg-color'),'blue')
   const blue = 'rgb(145, 186, 255)'
   assert.equal(await platform.evaluate(el=>getComputedStyle(el).borderColor),blue)
@@ -265,6 +273,7 @@ test('category emoji and background settings', {skip:!chromium}, async t => {
   await card.locator('.city-district-landmark').click()
   for (const [name,emoji] of [['Root','🌲'],['Sub','🍃']]) {
     if (name==='Sub') await pane.getByLabel(name,{exact:true}).click()
+    assert.equal(await fill(pane),selectedFill)
     assert.match(await pane.getByRole('heading').innerText(),new RegExp(emoji))
     const trigger = pane.getByTitle('Change emoji')
     await trigger.click()
@@ -373,4 +382,17 @@ test('one New menu creates all six types in the selected category, refreshes and
     }
     assert.deepEqual(await page.evaluate(() => window.events.splice(0)), ['refresh',[type,type === 'document' ? 'txt/file 1.txt' : 4,false]])
   }
+})
+
+test('Uncategorized uses the same persistent background and accent picker', {skip:!chromium}, async t => {
+  const page = await mount(t,true,true,0,true)
+  const card = page.locator('[data-category-id="uncategorized"]')
+  await card.locator('.city-district-landmark').click()
+  const pane = page.getByRole('dialog')
+  await pane.getByLabel('Background color: Default').click()
+  await pane.getByTitle('Indigo',{exact:true}).click()
+  assert.equal(await pane.getAttribute('data-bg-color'),'indigo')
+  assert.equal(await card.locator('.city-district-platform').getAttribute('data-bg-color'),'indigo')
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('astro-explorer:7:categories')).colors.uncategorized),'indigo')
+  assert.equal(await pane.getByTitle('Delete empty category').count(),0)
 })

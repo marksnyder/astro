@@ -522,7 +522,7 @@ export default function CategoryCanvas({
 
   return (
     <div className="city-shell">
-      {detailOpen && <Details key={JSON.stringify(board.path)} groups={layout.categoryGroups} {...{board,renderItem,renderCategoryActions}}/>}
+      {detailOpen && <Details key={JSON.stringify(board.path)} groups={layout.categoryGroups} {...{board,renderItem,renderCategoryActions,getCategoryBackground}}/>}
       <div className="city-hud" inert={detailOpen}>
         <div className="city-controls">
           <button type="button" onClick={() => zoomBy(-0.1)} aria-label="Zoom out">−</button>
