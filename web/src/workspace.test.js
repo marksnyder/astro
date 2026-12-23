@@ -63,6 +63,8 @@ test('pin, reopen and delete without leaving the workspace', {skip:!chromium}, a
   await page.getByText('Pin to header',{exact:true}).click()
   await page.locator('.pinned-tab').click()
   await page.getByRole('dialog',{name:'Note 1'}).waitFor()
+  assert.equal(await page.locator('.workspace-window').getByText(/^(Actions|Search)$/).count(),0)
+  assert.equal(await page.getByLabel('Favorite',{exact:true}).count(),0)
   await page.getByLabel('Close window').click()
   await more.click()
   await page.locator('.item-menu').getByText('Delete markdown').click()
@@ -74,6 +76,23 @@ test('pin, reopen and delete without leaving the workspace', {skip:!chromium}, a
   assert.equal(deleted,true)
   assert.equal(await page.locator('.pinned-tab').count(),0)
   assert.equal(await page.locator('.workspace-window').getByText('Note 1').count(),0)
+})
+
+test('Explorer shows document deletion errors and keeps the file available', {skip:!chromium}, async t => {
+  const page = await desktop(t)
+  const file = {type:'document',id:'pdf/a & b.pdf',title:'a & b.pdf'}
+  await page.route('**/api/explorer?universe_id=1', route => route.fulfill({json:[file]}))
+  await page.route('**/api/explorer/delete?universe_id=1', route => {
+    assert.deepEqual(route.request().postDataJSON(), {kind:'document',item_id:file.id})
+    return route.fulfill({status:403,json:{detail:'Permission denied deleting document'}})
+  })
+  await page.evaluate(()=>window.dispatchEvent(new Event('astro:content-change')))
+  const menu = page.getByLabel('Actions for a & b.pdf')
+  await menu.click()
+  page.once('dialog', d => d.accept())
+  await page.locator('.item-menu').getByText('Delete document').click()
+  assert.match(await page.getByRole('alert').innerText(), /Permission denied deleting document/)
+  await menu.waitFor()
 })
 
 test('single workspace toggle with transient dialogs and no restored tabs', {skip:!chromium}, async t => {

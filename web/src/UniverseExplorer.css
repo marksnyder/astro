@@ -8,12 +8,24 @@
 .universe-canvas .city-grid-floor, .universe-canvas .city-fog { display:none; }
 .universe-canvas .city-district { cursor:pointer; }
 .universe-canvas .city-district > .city-district-platform {
-  border-radius:16px; backdrop-filter:blur(4px); filter:none;
-  background-image:linear-gradient(130deg,color-mix(in srgb,var(--district-accent) 15%,#0a1526aa),#0814249c);
+  border-radius:16px; filter:none;
   box-shadow:0 8px 22px #0003,inset 0 1px #ffffff12;
 }
 .universe-canvas .city-district:is(:hover,[data-selected=true]) > .city-district-platform {
-  border-color:var(--district-accent); box-shadow:0 0 18px var(--district-soft);
+  box-shadow:0 0 18px var(--district-soft);
+}
+.universe-canvas .city-district > .city-district-platform:not([data-bg-color]) { background:transparent; border:1px solid white; }
+.universe-canvas [data-bg-color=slate] { --card-color:#c1cede; }
+.universe-canvas [data-bg-color=red] { --card-color:#ff9a99; }
+.universe-canvas [data-bg-color=orange] { --card-color:#ffb576; }
+.universe-canvas [data-bg-color=yellow] { --card-color:#ffe08b; }
+.universe-canvas [data-bg-color=green] { --card-color:#a0e793; }
+.universe-canvas [data-bg-color=teal] { --card-color:#76e7d1; }
+.universe-canvas [data-bg-color=blue] { --card-color:#91baff; }
+.universe-canvas [data-bg-color=purple] { --card-color:#d2adff; }
+.universe-canvas [data-bg-color=pink] { --card-color:#fca6d8; }
+.universe-canvas .city-district-platform[data-bg-color], .universe-canvas .board-rows .board-folder[data-bg-color] {
+  background:color-mix(in srgb,var(--card-color) 22%,transparent); border:1px solid white;
 }
 .universe-canvas .city-district-landmark h3 { font-size:18px; line-height:1.3; color:color-mix(in srgb,var(--district-accent),white 45%); }
 .universe-canvas .city-district .city-district-header { top:15px; }
@@ -54,7 +66,7 @@
 .universe-canvas .board-details { background:linear-gradient(160deg,#132844,#091425); }
 .universe-canvas .board-rows .city-tower-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .universe-canvas .board-rows .city-item-action { color:#c1d3ef; opacity:1; }
-.universe-canvas .city-district[data-selected=true] .city-district-platform { border-color:#a3ddff; }
+
 .universe-canvas .city-district .city-district-header { top:19px; }
 @media (prefers-reduced-motion: reduce) {
   .universe-canvas .city-world > .city-district { transition: none; }
@@ -65,7 +77,8 @@
 .canvas-tools button { cursor:pointer; }
 .canvas-edit { background:var(--bg-primary); border:1px solid var(--border); color:var(--text-primary); border-radius:5px; padding:6px 10px; font:inherit; }
 .canvas-edit { cursor:pointer; margin-right:6px; }
-.canvas-edit { pointer-events:auto; flex-shrink:0; font-size:12px; margin-left:auto; }
+.universe-canvas .canvas-edit { opacity:0; pointer-events:none; flex-shrink:0; font-size:12px; margin-left:auto; }
+.universe-canvas :is(.city-district,.board-details):is(:hover,:focus-within) .canvas-edit { opacity:1; pointer-events:auto; }
 .canvas-note { overflow:auto; padding:6px 18px; font-size:14px; overflow-wrap:anywhere; user-select:text; }
 .canvas-note img { max-width:100%; }
 .canvas-note > :first-child { margin-top:0; }
@@ -100,7 +113,7 @@ dialog.ue-modal :is(select,input) { padding:9px; background:#09172a; color:#edf5
   color:#d8efff; background:#14273d; border:1px solid #6ba8ce; border-radius:8px; font-size:20px; line-height:1;
 }
 .category-actions { display:flex; gap:4px; opacity:0; z-index:6; }
-.board-heading .category-actions { opacity:1; align-items:center; }
+.board-heading .category-actions { opacity:1; align-items:center; flex-wrap:wrap; }
 .board-heading .category-delete { color:#ffbaba; border-color:#ba6161; margin-inline:8px; }
 .board-heading .category-delete:hover { background:#702939; color:white; }
 .city-district-header > .category-actions { position:absolute; right:10px; }

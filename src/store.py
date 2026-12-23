@@ -20,11 +20,11 @@ def _embeddings() -> FastEmbedEmbeddings:
     return FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
 
 
-def get_vectorstore() -> Chroma:
+def get_vectorstore(*, with_embeddings: bool = True) -> Chroma:
     """Return the persistent Chroma vector store."""
     return Chroma(
         collection_name=COLLECTION,
-        embedding_function=_embeddings(),
+        embedding_function=_embeddings() if with_embeddings else None,
         persist_directory=str(PERSIST_DIR),
     )
 
@@ -122,12 +122,14 @@ def delete_document_chunks(source_path: str) -> int:
     """Remove all chunks whose source metadata matches the given path.
     Returns the number of chunks deleted."""
     with _store_lock:
-        store = get_vectorstore()
+        # Metadata-only cleanup must work even with an empty/offline model cache.
+        store = get_vectorstore(with_embeddings=False)
         collection = store._collection
-        results = collection.get(where={"source": source_path})
-        ids = results.get("ids", [])
+        ids = collection.get(where={"source": source_path}, include=[])["ids"]
         if ids:
-            collection.delete(ids=ids)
+            batch = store._client.get_max_batch_size()
+            for start in range(0, len(ids), batch):
+                collection.delete(ids=ids[start:start + batch])
     return len(ids)
 
 

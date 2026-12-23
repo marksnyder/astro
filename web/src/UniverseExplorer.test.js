@@ -17,7 +17,7 @@ const items = [
   { type: 'markdown', id: 1, title: 'Alpha', category_id: 2, updated_at: '2026-01-01' },
   { type: 'document', id: 'd', title: 'Loose' },
 ]
-const props = { categories, items, universeId:7, favorites:[] }
+const props = { categories, items, universeId:7 }
 test('Explorer renders root categories, loose items and icons without built-ins', async () => {
   const html = await render('UniverseCanvas', props)
   assert.doesNotMatch(html, /Favorites|Recently|Highlight on canvas|Pin container/)

@@ -30,11 +30,11 @@ class CanvasTest(unittest.TestCase):
         before = self.client.get(dashboard).json()
         self.post('upsert', tag='widget-A', title='Plan', body='**now**', visible=False)
         state = self.post('upsert', tag='widget-A', title='Later')
-        self.assertEqual(state['widgets'][3:], [dict(tag='widget-A', title='Later', body='**now**',
+        self.assertEqual(state['widgets'][2:], [dict(tag='widget-A', title='Later', body='**now**',
                                                     visible=False, builtin=False)])
         self.assertFalse(state['initialized'])
         self.assertEqual(self.client.get(self.url).json(), state)
-        self.assertEqual(len(self.client.get('/api/canvas?universe_id=1').json()['widgets']), 3)
+        self.assertEqual(len(self.client.get('/api/canvas?universe_id=1').json()['widgets']), 2)
         self.assertEqual(self.client.get(dashboard).json(), before)
 
     def test_widget_palette(self):
@@ -51,36 +51,36 @@ class CanvasTest(unittest.TestCase):
 
     def test_visibility(self):
         self.post('upsert', tag='widget-B')
-        self.post('visibility', tag='stars', visible=False)
+        self.post('visibility', tag='views', visible=False)
         state = self.post('visibility', tag='widget-B', visible=False)
-        self.assertEqual([w['visible'] for w in state['widgets']], [False, True, True, False])
+        self.assertEqual([w['visible'] for w in state['widgets']], [False, True, False])
         self.assertFalse(state['initialized'])
-        self.assertTrue(self.post('visibility', tag='stars', visible=True)['widgets'][0]['visible'])
+        self.assertTrue(self.post('visibility', tag='views', visible=True)['widgets'][0]['visible'])
 
     def test_move_and_remove(self):
         self.post('upsert', tag='widget-X')
         point = dict(x=-1.25, y=0)
-        for tag in ['42', 'stars', 'uncategorized', 'widget-X']:
+        for tag in ['42', 'views', 'uncategorized', 'widget-X']:
             state = self.post('move', tag=tag, **point)
             self.assertTrue(state['initialized'])
             self.assertEqual(state['positions'][tag], point)
         state = self.post('remove', tag='widget-X')
-        self.assertEqual(len(state['widgets']), 3)
-        self.assertEqual(state['positions'], dict.fromkeys(['42', 'stars', 'uncategorized'], point))
+        self.assertEqual(len(state['widgets']), 2)
+        self.assertEqual(state['positions'], dict.fromkeys(['42', 'views', 'uncategorized'], point))
         self.assertEqual(self.client.get(self.url).json(), state)
 
     def test_legacy_import_once(self):
         positions = dict(stars=dict(x=1, y=2), uncategorized=dict(x=3, y=4))
         state = self.post('import', positions=positions)
         self.assertTrue(state['initialized'])
-        self.assertEqual(state['positions'], positions)
+        self.assertEqual(state['positions'], {'uncategorized':positions['uncategorized']})
         self.assertEqual(self.post('import', positions={}), state)
 
     def test_reset_prevents_import(self):
         self.post('visibility', tag='views', visible=False)
         state = self.post('reset')
         self.assertTrue(state['initialized'])
-        self.assertFalse(state['widgets'][1]['visible'])
+        self.assertFalse(state['widgets'][0]['visible'])
         self.assertEqual(self.post('import', positions={'1': dict(x=2, y=4)}), state)
         self.post('move', tag='1', x=2, y=4)
         self.assertEqual(self.post('reset'), state)
@@ -131,18 +131,18 @@ class CanvasTest(unittest.TestCase):
                 self.assertEqual(state['positions'][tag]['x'], 4)
                 other = await call('list_canvas_widgets', universe_id=1)
                 self.assertFalse(other['initialized'])
-                self.assertEqual(len(other['widgets']), 3)
+                self.assertEqual(len(other['widgets']), 2)
                 moved = await call('move_canvas_item', tag=tag, x=0, y=1)
                 self.assertEqual(moved['positions'][tag]['x'], 0)
                 reset = await call('reset_canvas_positions')
                 self.assertEqual(reset['positions'], {})
                 removed = await call('remove_canvas_widget', tag=tag)
-                self.assertEqual(len(removed['widgets']), 3)
+                self.assertEqual(len(removed['widgets']), 2)
 
         asyncio.run(exercise())
 
     def test_initial_canvas(self):
-        builtins = [('stars', 'Favorites'), ('views', 'Recently viewed'), ('changes', 'Recently modified')]
+        builtins = [('views', 'Recently viewed'), ('changes', 'Recently modified')]
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), dict(positions={}, initialized=False, widgets=[

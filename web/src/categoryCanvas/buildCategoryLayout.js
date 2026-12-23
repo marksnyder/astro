@@ -214,6 +214,8 @@ export function buildCategoryLayout({
       key,
       name: isUncategorized ? 'Uncategorized' : (category?.name || 'Category'),
       emoji: isUncategorized ? '◈' : (category?.emoji || '⬢'),
+      hidden: category?.hidden,
+      background: category?.background,
       color,
       isUncategorized,
       depth,

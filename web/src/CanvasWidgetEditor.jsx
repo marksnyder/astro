@@ -17,7 +17,7 @@ export default function CanvasWidgetEditor({widget, widgets, close, busy, save, 
   async function remove() {
     if (window.confirm(`Delete “${widget.title || widget.tag}” from Explorer?`) && await save({action:'remove',tag:widget.tag})) close()
   }
-  return createPortal(<WidgetEditorModal canvas mode={widget.tag ? 'edit' : 'create'} initial={widget}
+  return createPortal(<WidgetEditorModal canvas mode={widget.tag ? 'edit' : 'create'} initial={widget} widgets={widgets}
     onSave={submit} onClose={close} busy={busy} onDelete={widget.tag ? remove : undefined}
     blocked={changed ? 'This widget changed elsewhere. Copy your draft and reopen it.' : undefined}
     saveError={error} />, document.body)

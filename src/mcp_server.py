@@ -1064,7 +1064,7 @@ def upsert_canvas_widget(tag: str, title: str | None = None, body: str | None = 
 
 @mcp.tool
 def set_canvas_widget_visibility(tag: str, visible: bool, universe_id: int | None = None) -> dict:
-    """Show or hide a custom or built-in Canvas widget (stars, views, changes)."""
+    """Show or hide a custom or built-in Canvas widget (views, changes)."""
     return _canvas(universe_id, canvas.Visibility(action='visibility', tag=tag, visible=visible))
 
 

@@ -7,8 +7,18 @@
 .desk-bar strong { flex:1; color:var(--text-primary,#eee); padding:0 6px }
 .desk-bar button,.desk-bar summary { background:transparent; border:0; border-radius:4px; color:inherit; font:inherit; cursor:pointer; padding:4px 7px }
 .desk-bar button:hover,.desk-bar summary:hover { background:#8883; color:white }
-.desk-bar button[aria-pressed] { font-size:17px; padding-block:0 }
-.desk-bar button[aria-pressed=true] { color:#ffd773 }
-.desk-bar details > div { position:absolute; top:100%; right:6px; display:grid; padding:6px; background:var(--bg-secondary,#272727); border:1px solid var(--border); border-radius:6px; box-shadow:0 5px 20px #0006 }
-.desk-bar details button { text-align:left }
 @media(max-width:860px){ .desk-bar > button:first-child {display:none} .desk-bar { gap:1px; padding-inline:3px } }
+
+.window-shade:has(> [data-panel]) { background:rgba(0,0,0,.32); }
+.window-shade .workspace-window.main-panel:is([data-panel=markdown],[data-panel=table],[data-panel=diagram],[data-panel=script]) {
+  background:rgba(0,0,0,.78);
+  backdrop-filter:blur(12px);
+  border-color:#ffffff80;
+}
+.window-shade .workspace-window[data-panel] > .desk-bar { background:transparent; border-color:#ffffff30; }
+.workspace-window[data-panel] :is(.chat-container,.workspace-markdown-panel,.markdown-inline-body,.table-editor-view,.diagram-editor-view) {
+  box-sizing:border-box;
+  width:100%;
+  max-width:none;
+  margin-inline:0;
+}

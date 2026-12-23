@@ -22,7 +22,7 @@ async function mount(t) {
     import GlobalSearch from './GlobalSearch'
     window.events = []
     const record = value => window.events.push(value)
-    const commands = ['Dashboard', 'Switch universe: Work', 'Create script', 'Toggle favorite']
+    const commands = ['Dashboard', 'Switch universe: Work', 'Create script', 'Manage categories']
       .map(label => ({label, run: () => record(label)}))
     createRoot(document.querySelector('main')).render(<GlobalSearch open universeId={7}
       commands={commands} onClose={() => record('closed')} onSelectResult={record}
@@ -92,11 +92,11 @@ browserTest('commands support mouse, keyboard and filtered command-only mode', a
   await page.getByText('Dashboard').click()
   await input.fill('> SCRIPT')
   await input.press('Enter')
-  await input.fill('> fav')
-  await page.getByText('Toggle favorite').click()
+  await input.fill('> manage')
+  await page.getByText('Manage categories').click()
   await page.waitForTimeout(320)
   assert.deepEqual(requests, [])
   assert.deepEqual(await page.evaluate(() => window.events), [
-    'Switch universe: Work', 'closed', 'Dashboard', 'closed', 'Create script', 'closed', 'Toggle favorite', 'closed',
+    'Switch universe: Work', 'closed', 'Dashboard', 'closed', 'Create script', 'closed', 'Manage categories', 'closed',
   ])
 })

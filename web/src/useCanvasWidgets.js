@@ -15,7 +15,7 @@ function legacyPositions(uid) {
   try {
     const old = JSON.parse(localStorage.getItem(`astro:canvas:positions:${uid}`))
     return Object.fromEntries(Object.entries(old || {}).filter(([key, pos]) =>
-      /^(stars|views|changes|uncategorized|\d+)$/.test(key) && Number.isFinite(pos?.x) && Number.isFinite(pos?.y)))
+      /^(views|changes|uncategorized|\d+)$/.test(key) && Number.isFinite(pos?.x) && Number.isFinite(pos?.y)))
   } catch { return {} }
 }
 

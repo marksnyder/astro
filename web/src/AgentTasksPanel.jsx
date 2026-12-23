@@ -487,7 +487,7 @@ export default function AgentTasksPanel({ universeId, mobileReadOnly = false }) 
                   <td>{fmtTs(t.last_run_at)}</td>
                   <td>{fmtTs(t.next_run_at)}</td>
                   <td>{t.enabled ? 'Yes' : 'No'}</td>
-                  <td className="agent-tasks-actions">
+                  <td className="agent-tasks-actions" style={{ flexWrap: 'nowrap' }}>
                     <button
                       type="button"
                       className="agent-tasks-run-btn"

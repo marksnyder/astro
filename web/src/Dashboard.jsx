@@ -237,9 +237,17 @@ function dropEdgeFromPointer(e) {
   return e.clientY < midY ? 'before' : 'after'
 }
 
-export function WidgetEditorModal({ mode, initial, onSave, onClose, canvas = false, onDelete, blocked, busy, saveError }) {
+function newWidgetTag(widgets) {
+  const base = `widget-${crypto.getRandomValues(new Uint32Array(2)).join('-')}`
+  const taken = new Set(widgets.map(w => w.tag))
+  let tag = base
+  for (let n = 2; taken.has(tag); n++) tag = `${base}-${n}`
+  return tag
+}
+
+export function WidgetEditorModal({ mode, initial, widgets = [], onSave, onClose, canvas = false, onDelete, blocked, busy, saveError }) {
   const [title, setTitle] = useState(initial?.title || '')
-  const [tag, setTag] = useState(initial?.tag || '')
+  const [tag, setTag] = useState(() => mode === 'create' ? newWidgetTag(widgets) : initial.tag)
   const [body, setBody] = useState(initial?.body || '')
   const [columnIndex, setColumnIndex] = useState(initial?.column_index ?? 0)
   const [bgColor, setBgColor] = useState(initial?.bg_color || null)
@@ -1077,6 +1085,7 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
       {editor && (
         <WidgetEditorModal
           mode={editor.mode}
+          widgets={widgets}
           initial={editor.mode === 'create' ? { column_index: editor.columnIndex } : editor.widget}
           onClose={() => setEditor(null)}
           onSave={editor.mode === 'create' ? handleCreate : (payload) => handleUpdate({ ...payload, tag: editor.widget.tag })}

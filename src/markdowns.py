@@ -850,11 +850,16 @@ def set_document_category(path: str, category_id: int | None, universe_id: int =
     conn.close()
 
 
-def delete_document_meta(path: str) -> None:
+def delete_document_meta(path: str, *, unlink_file: Path | None = None) -> None:
     conn = _get_conn()
-    conn.execute("DELETE FROM document_meta WHERE path = ?", (path,))
-    conn.commit()
-    conn.close()
+    try:
+        with conn:
+            conn.execute("DELETE FROM document_meta WHERE path = ?", (path,))
+            # Roll back the metadata removal if the filesystem refuses deletion.
+            if unlink_file is not None:
+                unlink_file.unlink()
+    finally:
+        conn.close()
 
 
 def get_all_document_categories() -> dict[str, int | None]:

@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from src import markdowns as db
 
-BUILTINS = {'stars': 'Favorites', 'views': 'Recently viewed', 'changes': 'Recently modified'}
+BUILTINS = {'views': 'Recently viewed', 'changes': 'Recently modified'}
 
 
 class Request(BaseModel, extra='forbid', strict=True):
@@ -80,7 +80,7 @@ def _apply(state: dict, change: CanvasAction) -> None:
         return
     tag = change.tag
     if isinstance(change, Upsert):
-        if tag in BUILTINS or tag == 'uncategorized' or tag.isdigit():
+        if tag in BUILTINS or tag in ('stars', 'uncategorized') or tag.isdigit():
             raise ValueError('Reserved Canvas tag')
         if change.create_only and tag in widgets:
             raise ValueError('Canvas tag already in use')
@@ -113,6 +113,11 @@ def canvas_state(universe_id: int, change: CanvasAction | None = None) -> dict:
         if row is None:
             raise LookupError('Universe not found')
         state: dict = json.loads(row[0]) if row[0] else dict(widgets={}, positions={}, initialized=False)
+        # Retired activity card: ignore stale settings without losing custom widgets.
+        state['widgets'].pop('stars', None)
+        state['positions'].pop('stars', None)
+        if isinstance(change, ImportPositions):
+            change.positions.pop('stars', None)
         if change is not None:
             _apply(state, change)
             conn.execute('''INSERT INTO canvas(universe_id, state) VALUES (?, ?)

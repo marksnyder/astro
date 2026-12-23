@@ -8,7 +8,6 @@ export default function useDesk(uid, setQuickView, initialView) {
   const [items, setItems] = useState([])
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
-  const [favorites, setFavorites] = useState(Array.isArray(saved.favorites) ? saved.favorites : [])
   const [categoryId, onCategory] = useState(saved.categoryId ?? null)
   const [createType, onCreate] = useState(null)
   const [markdownViewMode, setMarkdownViewMode] = useState(saved.mode === 'preview' ? 'preview' : 'edit')
@@ -51,14 +50,14 @@ export default function useDesk(uid, setQuickView, initialView) {
     const persist = () => {
       try {
         localStorage.setItem(`astro:desk:${uid}`, JSON.stringify({
-          active:view, favorites, categoryId, mode: markdownViewMode, scroll: scroll.current,
+          active:view, categoryId, mode: markdownViewMode, scroll: scroll.current,
         }))
       } catch { /* storage may be disabled */ }
     }
     persist()
     window.addEventListener('pagehide', persist)
     return () => { window.removeEventListener('pagehide', persist); persist() }
-  }, [uid, ready, view, favorites, categoryId, markdownViewMode])
+  }, [uid, ready, view, categoryId, markdownViewMode])
 
   const currentKey = active && itemKey(active)
   const scrollers = '.markdown-preview, .cm-scroller, .markdown-inline-body, .dashboard-column, textarea, .table-scroll, .table-grid-wrap'
@@ -118,19 +117,14 @@ export default function useDesk(uid, setQuickView, initialView) {
       onCategory(item.category_id ?? null)
     }
   }
-  function onFavorite(item) {
-    const key = itemKey(item)
-    setFavorites(prev => prev.includes(key) ? prev.filter(k => k !== key) : [key, ...prev])
-  }
   function forget(item) {
     const key = itemKey(item)
     setItems(prev => prev.filter(i => itemKey(i) !== key))
-    setFavorites(prev => prev.filter(k => k !== key))
     delete scroll.current[key]
     setModal(prev => prev?.type === item.type && (prev.data?.id ?? prev.itemId) === item.id ? null : prev)
     onRefresh()
   }
   return {view, setView, modal, setModal, markdownViewMode, setMarkdownViewMode,
     error, setError, forget, container, recordScroll,
-    explorer:{universeId:uid, items, active, onOpen, onFavorite, favorites, categoryId, onCategory, createType, onCreate, onRefresh}}
+    explorer:{universeId:uid, items, active, onOpen, categoryId, onCategory, createType, onCreate, onRefresh}}
 }

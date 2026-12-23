@@ -36,12 +36,12 @@ function Rows({card,board,renderItem,matchIds,detail=false,filter=''}) {
   const nodes = card.itemNodes.filter(n=>!query || (n.item.item?.title || n.item.hint || '').toLowerCase().includes(query))
   const preview = !detail && card.mode === 'preview' && !matchIds
   return <>
-    {folders.map(child=><button key={child.id} aria-label={child.name} className="board-folder"
+    {folders.map(child=><button key={child.id} aria-label={child.name} className="board-folder" data-bg-color={child.background}
       title={child.itemNodes.slice(0,3).map(n=>n.item.item?.title).join(' · ') || child.name}
       onClick={e=>{
         if (!detail) board.open(card,e.currentTarget.closest('.city-district'))
         board.setPath([...(detail ? board.path : [card.id]),child.id])
-      }}>▸ {child.name}<span>›</span></button>)}
+      }}>{child.emoji} {child.name}{child.hidden && ' (hidden)'}<span>›</span></button>)}
     {nodes.slice(0,preview ? Math.max(0,3-folders.length) : undefined).map(node=>renderItem({node,category:card,color:card.color,highlighted:matchIds?.has(node.id),dimmed:matchIds && !matchIds.has(node.id)}))}
     {!folders.length && !nodes.length && <p>No matching items</p>}
   </>
@@ -49,7 +49,7 @@ function Rows({card,board,renderItem,matchIds,detail=false,filter=''}) {
 
 export function BoardBody(props) {
   return <>
-    {props.card.mode !== 'compact' && <div className="city-district-items has-overflow board-rows"><Rows {...props}/></div>}
+    <div className="city-district-items has-overflow board-rows"><Rows {...props}/></div>
     <Resize {...props}/>
   </>
 }
@@ -70,12 +70,10 @@ export function Details({board,groups,renderItem,renderCategoryActions}) {
   const widget = root.itemNodes[0]?.item.widget
   return <div className="board-shade" onClick={e=>{if(e.target===e.currentTarget) board.close()}}>
     <section className="board-details" role="dialog" aria-modal="true" aria-label="Container details" style={{'--district-accent':root.color.accent}}>
-    <div className="board-heading"><h2 tabIndex={-1} ref={title}>{card.name}</h2>{renderCategoryActions?.(card, {detail:true})}<button aria-label="Close details" onClick={board.close}>×</button></div>
+    <div className="board-heading"><h2 tabIndex={-1} ref={title}><span aria-hidden="true">{card.emoji} </span>{card.name}</h2>{renderCategoryActions?.(card, {detail:true,close:board.close})}<button aria-label="Close details" onClick={board.close}>×</button></div>
     {trail.map((ancestor,i)=><button key={ancestor.id} onClick={()=>board.setPath(board.path.slice(0,i+1))}>‹ {ancestor.name}</button>)}
     {!trail.length && <div className="board-settings">
-      {widget && <select aria-label="Display mode" value={root.mode} onChange={e=>board.update(root.id,{mode:e.target.value,height:null})}>
-        <option value="compact">Compact</option><option value="widget">Widget</option>
-      </select>}
+
       {palette.map(color=><button key={color} aria-label={`Accent ${color}`} aria-pressed={root.color.accent===color} style={{background:color}} onClick={()=>board.update(root.id,{accent:color})}/>)}
     </div>}
     {!widget && <input type="search" aria-label="Filter container" placeholder={`Filter ${card.name}`} value={filter} onChange={e=>setFilter(e.target.value)}/>}

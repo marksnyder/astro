@@ -1823,7 +1823,7 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
   const {container, recordScroll, forget, error:deskError, setError:setDeskError, view, setView, modal, setModal,
     markdownViewMode, setMarkdownViewMode, explorer} = useDesk(currentUniverseId, setQuickView, initialView)
   const switchUniverse = useCallback((uid, result) => navigate(uid, result, view), [navigate, view])
-  const { active, items, onOpen, onCreate, onFavorite, favorites } = explorer
+  const { active, items, onOpen, onCreate } = explorer
 
   const fetchCategories = useCallback(() => {
     const params = currentUniverseId ? `?universe_id=${currentUniverseId}` : ''
@@ -2003,11 +2003,13 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
       })
     } else if (action === 'emoji') {
       const cat = categories.find(c => c.id === payload.id)
-      await fetch(`/api/categories/${payload.id}`, {
+      if (!cat) return
+      const response = await fetch(`/api/categories/${payload.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: cat?.name || '', emoji: payload.emoji }),
-      })
+        body: JSON.stringify({ name: cat.name, emoji: payload.emoji }),
+      }).catch(() => null)
+      if (!response?.ok) return window.alert('Unable to update category icon.')
     } else if (action === 'delete') {
       if (!confirm(`Remove empty category "${payload.name}"?`)) return
       const response = await fetch(`/api/categories/${payload.id}?empty_only=true&universe_id=${currentUniverseId}`, { method: 'DELETE' })
@@ -2078,11 +2080,15 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
         method: remove ? 'DELETE' : 'PUT', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({kind:item.type, item_id:String(item.id), ...(!remove && {pinned:!item.pinned})}),
       })
-      if (!response.ok) throw Error()
+      if (!response.ok) {
+        const data = await response.json().catch(() => null)
+        const reason = typeof data?.detail === 'string' ? data.detail : `HTTP ${response.status}`
+        setDeskError(`Could not ${remove ? 'delete' : 'update pin for'} “${name}”: ${reason}`)
+        return
+      }
       if (remove) {
         forget(item)
         setQuickView(prev => prev?.type === 'doc' && item.type === 'document' && prev.path === item.id ? null : prev)
-        explorer.onRefresh()
       } else explorer.onRefresh()
     } catch {
       setDeskError(`Could not ${remove ? 'delete' : 'update pin for'} “${name}”. Refresh and try again.`)
@@ -2095,14 +2101,12 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
   const pinned = items.filter(item => item.pinned)
   const explorerProps = {...explorer, categories, onPin, onDelete, onCategoryAction:handleCategoryAction}
   function show(view) { closeWindow(); setView(view) }
-  const starred = active && favorites.includes(itemKey(active))
   const commands = [
     {label:'Go to Dashboard', run:() => show('dashboard')},
     {label:'Go to Explorer', run:() => show('canvas')},
     ...['markdown','document','link','table','diagram','script'].map(type => ({label:`New ${type}`, run:() => onCreate(type)})),
     ...universes.map(u => ({label:`Switch Universe: ${u.name}`, run:() => switchUniverse(u.id)})),
     {label:'Manage categories', run:() => setModal({type:'categories', title:'Categories'})},
-    ...(active ? [{label:starred ? 'Remove from favorites' : 'Add to favorites', run:() => onFavorite(active)}] : []),
   ]
   const path = []
   let parent = categories.find(c => c.id === active?.category_id)
@@ -2238,7 +2242,7 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
         </div>
         {explorer.createType && <NewItem {...explorerProps} />}
         {modal && <div className="window-shade">
-          <section className="workspace-window main-panel" role="dialog" aria-modal="true" aria-label={modal.title}>
+          <section className="workspace-window main-panel" data-panel={modal.type} role="dialog" aria-modal="true" aria-label={modal.title}>
             <div className="desk-bar">
               <strong>{modal.title}</strong>
             {modal?.type === 'markdown' && (
@@ -2249,16 +2253,9 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
             )}
               <button aria-label="Close window" onClick={closeWindow}>✕</button>
             </div>
-          {active && <nav className="desk-bar" aria-label="Item actions">
+          {active && <nav className="desk-bar" aria-label="Item context">
             <span>{path.map(c=>c.name).join(' / ')}</span>
-            <button onClick={() => onFavorite(active)} aria-label="Favorite" aria-pressed={!!starred}>{starred ? '★' : '☆'}</button>
             <RelatedLinks />
-            <button onClick={() => setGlobalSearchOpen(true)}>Search</button>
-            <details key={itemKey(active)}><summary>Actions</summary><div onClick={e => { e.currentTarget.parentElement.open = false }}>
-              <button onClick={() => onPin(active)}>{active.pinned ? 'Unpin from header' : 'Pin to header'}</button>
-              <button className="item-delete" onClick={() => onDelete(active)}>Delete {active.type}</button>
-              <button onClick={() => onCreate(active.type)}>New {active.type}</button>
-            </div></details>
           </nav>}
           <div className="chat-container">
             {modal.itemId && !modal.data && !deskError && <div role="status">Opening…</div>}
@@ -2325,7 +2322,7 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
           </section>
         </div>}
           {deskError && <div className="desk-bar" role="alert">{deskError}
-            <button onClick={() => { setDeskError(''); explorer.onRefresh() }}>Retry</button>
+            <button onClick={() => { setDeskError(''); explorer.onRefresh() }}>Refresh</button>
             <button onClick={() => setDeskError('')}>Dismiss</button></div>}
       </div>
       {quickView && <QuickView item={quickView} onClose={() => setQuickView(null)} />}

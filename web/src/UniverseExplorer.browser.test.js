@@ -15,8 +15,8 @@ async function mount(t, canvas = false, tree = false, extraFolders = 0) {
   page.setDefaultTimeout(1500)
   await page.route('http://fixture/', route => route.fulfill({ contentType: 'text/html', body: '<main style="display:flex;height:95vh"></main>' }))
   if (canvas) {
-    const state = {initialized:true, positions:{}, widgets:[{tag:'stars', title:'Favorites', builtin:true, visible:true}]}
-    await page.route('**/api/canvas?universe_id=7', route => {
+    const state = {initialized:true, positions:{}, widgets:[{tag:'builtin', title:'Builtin', builtin:true, visible:true}]}
+    await page.route('**/api/canvas?universe_id=*', route => {
       const cmd = route.request().postDataJSON()
       if (cmd?.action === 'visibility') state.widgets[0].visible = cmd.visible
       if (cmd?.action === 'upsert') state.widgets = [state.widgets[0], {...cmd, builtin:false, visible:true}]
@@ -36,15 +36,17 @@ async function mount(t, canvas = false, tree = false, extraFolders = 0) {
     function Fixture() {
       const [type, create] = useState(null)
       const category = 2
-      if (${canvas}) return <UniverseCanvas universeId={7} items={${tree} ? Array.from({length:18},(_,id)=>({type:'markdown',id,title:'Note '+id,category_id:id===17?2:1})) : []}
+      const [universe,switchTo] = useState(7)
+      window.switchTo = switchTo
+      if (${canvas}) return <UniverseCanvas universeId={universe} items={${tree} && universe===7 ? Array.from({length:18},(_,id)=>({type:'markdown',id,title:'Note '+id,category_id:id===17?2:1})) : []}
         onCategoryAction={(action,payload)=>events.push([action,payload])}
-        categories={${tree} ? [{id:1,name:'Root'},{id:2,name:'Sub',parent_id:1},{id:3,name:'Empty',parent_id:1},
+        categories={${tree} ? [{id:1,name:'Root',emoji:'🌲'},{id:2,name:'Sub',emoji:'🍃',parent_id:1},{id:3,name:'Empty',parent_id:1},
           ...Array.from({length:${extraFolders}},(_,i)=>({id:4+i,name:'Team '+i,parent_id:1}))] : []}
-        favorites={[]} recent={[]} onRefresh={()=>events.push("refresh")} onOpen={item=>events.push(item.title)} />
+        recent={[]} onRefresh={()=>events.push("refresh")} onOpen={item=>events.push(item.title)} />
       return !type ? <button onClick={()=>create("markdown")}>+ New</button> : <NewItem onTypeChange={create} items={['markdown','script','document','diagram','table','link'].map(type => ({type,id:1,title:type+' title',category_id:2}))}
         categories={[{name:'Parent',id:1},{name:'Child',id:2,parent_id:1}]} universeId={7}
         createType={type} onCreate={create} categoryId={category}
-        favorites={[]} onFavorite={item => events.push(item.type)} onRefresh={() => events.push('refresh')}
+        onRefresh={() => events.push('refresh')}
         onBrowse={type => events.push(type)} onOpen={(item, preview=false) => events.push([item.type,item.id,preview])} />
     }
     createRoot(document.querySelector('main')).render(<Fixture/>)` } })
@@ -79,7 +81,7 @@ async function readingTree(t) {
 test('quick add uses the Canvas category and nested destination without dragging', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
   const box = await card.boundingBox()
-  assert.equal(await page.getByLabel('Add item to Favorites').count(),0)
+  assert.equal(await page.getByLabel('Add item to Builtin').count(),0)
   assert.equal(await card.locator('.category-actions').evaluate(el=>getComputedStyle(el).opacity),'0')
   await card.hover()
   assert.equal(await card.locator('.category-actions').evaluate(el=>getComputedStyle(el).opacity),'1')
@@ -147,7 +149,7 @@ test('category details omit display modes and resizing preserves zoom', {skip:!c
 
 test('Explorer omits canned cards, supports empty branches and shows type icons', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
-  assert.equal(await page.getByText('Favorites',{exact:true}).count(),0)
+  assert.equal(await page.getByText('Builtin',{exact:true}).count(),0)
   await page.getByLabel('Add root category').waitFor()
   assert.equal(await card.locator('.city-tower-meta,.canvas-focus-pin').count(),0)
   await card.getByRole('img',{name:'Markdown'}).first().waitFor()
@@ -199,8 +201,65 @@ test('auto-arrange clears local drag overrides when server layout is reset', {sk
   await page.waitForFunction(() => document.querySelector('.city-district').style.left === '64px')
 })
 
+test('hidden branches and Show hidden persist per universe without orphan rows', {skip:!chromium}, async t => {
+  const {page,card} = await readingTree(t)
+  const toggle = page.getByLabel('Show hidden')
+  await card.getByLabel('Sub',{exact:true}).click()
+  await page.getByLabel('Hide Sub',{exact:true}).click()
+  await page.getByRole('dialog').waitFor({state:'detached'})
+  assert.equal(await page.locator('.city-district').count(),1)
+  assert.equal(await card.locator('.board-folder').count(),1)
+  await card.locator('.city-district-landmark').click()
+  await page.getByLabel('Hide Root',{exact:true}).click()
+  await card.waitFor({state:'detached'})
+  assert.equal(await page.getByText('Uncategorized',{exact:true}).count(),0)
+  await toggle.check()
+  await page.evaluate(()=>window.switchTo(8))
+  await page.getByLabel('Sub',{exact:true}).click()
+  assert.equal(await toggle.isChecked(),false)
+  await page.getByLabel('Hide Sub',{exact:true}).click()
+  await card.getByLabel('Empty',{exact:true}).click()
+  await page.getByLabel('Hide Empty',{exact:true}).click()
+  assert.equal(await card.getByLabel('Delete Root').count(),0)
+  await card.locator('.city-district-landmark').click()
+  assert.equal(await page.getByText('Delete category',{exact:true}).count(),0)
+  await page.evaluate(()=>window.switchTo(7))
+  await card.locator('.city-district-landmark').click()
+  assert.equal(await toggle.isChecked(),true)
+  await page.getByLabel('Show Root',{exact:true}).click()
+  await page.keyboard.press('Escape')
+  await toggle.uncheck()
+  assert.equal(await card.locator('.board-folder').count(),1)
+})
+
+test('category emoji and background settings', {skip:!chromium}, async t => {
+  const {page,card} = await readingTree(t)
+  const platform = card.locator('.city-district-platform')
+  assert.deepEqual(await platform.evaluate(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.backgroundImage,s.borderColor]}),['rgba(0, 0, 0, 0)','none','rgb(255, 255, 255)'])
+  assert.match(await card.innerText(),/🌲/)
+  assert.match(await card.locator('.board-folder').first().innerText(),/🍃/)
+  await card.locator('.city-district-landmark').click()
+  const pane = page.getByRole('dialog')
+  await pane.getByLabel('Category background').selectOption('blue')
+  assert.equal(await platform.getAttribute('data-bg-color'),'blue')
+  assert.equal(await platform.evaluate(el=>getComputedStyle(el).borderColor),'rgb(255, 255, 255)')
+  for (const [name,emoji] of [['Root','🌲'],['Sub','🍃']]) {
+    if (name==='Sub') await pane.getByLabel(name,{exact:true}).click()
+    assert.match(await pane.getByRole('heading').innerText(),new RegExp(emoji))
+    const field = pane.getByLabel('Category emoji')
+    assert.equal(await field.inputValue(),emoji)
+    await field.fill('✨')
+    await field.press('Enter')
+  }
+  assert.deepEqual(await page.evaluate(()=>window.events),[1,2].map(id=>['emoji',{id,emoji:'✨'}]))
+})
+
 test('create, edit and delete a custom Markdown card', {skip:!chromium}, async t => {
   const page = await mount(t, true)
+  await page.evaluate(()=>{
+    localStorage.setItem('astro-category-canvas-view:8:universe:cards',JSON.stringify({briefing:{mode:'compact',height:84}}))
+    window.switchTo(8)
+  })
   await page.getByText('+ Widget',{exact:true}).click()
   const dialog = page.getByRole('dialog',{name:'Add widget'})
   await dialog.getByLabel('Tag').fill('briefing')
@@ -210,15 +269,28 @@ test('create, edit and delete a custom Markdown card', {skip:!chromium}, async t
   await page.getByLabel('Markdown content').fill('**Ready**')
   await page.getByText('Save',{exact:true}).click()
   await page.locator('.canvas-note strong').getByText('Ready').waitFor()
+  assert.doesNotMatch(await page.evaluate(()=>localStorage.getItem('astro-category-canvas-view:8:universe:cards')),/compact/)
   assert.ok((await page.locator('.canvas-note').boundingBox()).height >= 140)
   assert.equal(await page.locator('.city-district-platform[data-bg-color=blue]').count(),1)
+  assert.ok((await page.locator('.city-district').boundingBox()).height > 200)
+  const edit = page.getByLabel('Edit Brief')
+  await page.mouse.move(0,0)
+  assert.equal(await edit.evaluate(el=>getComputedStyle(el).opacity),'0')
+  await edit.focus()
+  assert.equal(await edit.evaluate(el=>getComputedStyle(el).opacity),'1')
+  await page.locator('.city-district-landmark').click()
+  assert.equal(await page.getByLabel('Display mode').count(),0)
+  await page.keyboard.press('Escape')
+  await page.locator('.city-district').hover()
   await page.getByLabel('Edit Brief').click()
   assert.equal(await page.locator('.dashboard-tag-readonly').innerText(),'briefing')
   assert.equal(await page.getByTitle('Blue',{exact:true}).getAttribute('aria-checked'),'true')
   await page.getByLabel('Markdown content').fill('**Updated**')
   await page.getByText('Save',{exact:true}).click()
   await page.locator('.canvas-note strong').getByText('Updated').waitFor()
-  await page.getByLabel('Edit Brief').click()
+  await page.locator('.city-district').hover()
+  assert.equal(await edit.evaluate(el=>getComputedStyle(el).opacity),'1')
+  await edit.click()
   page.once('dialog', dialog => dialog.accept())
   await page.getByText('Delete',{exact:true}).click()
   await page.locator('.canvas-note').waitFor({state:'detached'})

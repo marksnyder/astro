@@ -1,5 +1,7 @@
 """FastAPI backend for Astro web UI."""
 
+import logging
+import os
 import shutil
 import tempfile
 from typing import Annotated, Optional
@@ -995,15 +997,23 @@ def api_move_document_universe(path: str, req: MoveToUniverseRequest):
 
 @app.delete("/api/documents")
 def api_delete_document(path: str):
-    safe = (DOCUMENTS_DIR / path).resolve()
-    if not str(safe).startswith(str(DOCUMENTS_DIR)):
-        raise HTTPException(status_code=400, detail="Invalid path")
-    if not safe.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
-    removed = delete_document_chunks(str(safe))
-    rel = str(safe.relative_to(DOCUMENTS_DIR))
-    delete_document_meta(rel)
-    safe.unlink()
+    try:
+        root = DOCUMENTS_DIR.resolve()
+        safe = (root / path).resolve()
+        if not safe.is_relative_to(root) or str(safe.relative_to(root)) != path:
+            raise HTTPException(status_code=400, detail="Invalid path")
+        if not safe.is_file():
+            raise HTTPException(status_code=404, detail="File not found")
+        if not os.access(safe.parent, os.W_OK | os.X_OK):
+            raise PermissionError
+        try:
+            removed = delete_document_chunks(str(safe))
+        except Exception as exc:
+            logging.getLogger(__name__).exception("Document index cleanup failed")
+            raise HTTPException(status_code=500, detail="Could not clean up the document index") from exc
+        delete_document_meta(path, unlink_file=safe)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Permission denied deleting document") from exc
     return {"ok": True, "chunks_removed": removed}
 
 

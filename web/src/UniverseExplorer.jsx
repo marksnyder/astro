@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatCategoryHierarchyLabel } from './categoryHierarchy'
 import { createItem } from './explorerCreate'
 import CategoryCanvas from './categoryCanvas/CategoryCanvas'
-import { CanvasItemRow, ActionIconButton } from './categoryCanvas/CanvasItemRow'
+import { CanvasItemRow } from './categoryCanvas/CanvasItemRow'
 import {WidgetMarkdown} from './Dashboard'
 import CanvasWidgetEditor from './CanvasWidgetEditor'
 import useCanvasWidgets from './useCanvasWidgets'
@@ -61,6 +61,36 @@ function ItemIcon({type}) {
 }
 
 export function UniverseCanvas(props) {
+  return <Explorer key={props.universeId} {...props} />
+}
+
+function Explorer(props) {
+  const storageKey = `astro-explorer:${props.universeId}:categories`
+  const [prefs,setPrefs] = useState(()=>{
+    try { return JSON.parse(localStorage.getItem(storageKey)) || {} } catch { return {} }
+  })
+  function update(changes) {
+    const next = {...prefs,...changes}
+    setPrefs(next)
+    try { localStorage.setItem(storageKey,JSON.stringify(next)) } catch { /* session only */ }
+  }
+  const hidden = new Set(Array.isArray(prefs.hidden) ? prefs.hidden : [])
+  const children = new Map()
+  const byId = new Map()
+  for (const category of props.categories) {
+    byId.set(category.id,category)
+    if (!children.has(category.parent_id)) children.set(category.parent_id,[])
+    children.get(category.parent_id).push(category.id)
+  }
+  // Keep explicit choices separate from descendants hidden by inheritance.
+  const excluded = new Set(prefs.showHidden ? [] : hidden)
+  for (const id of excluded) {
+    for (const child of children.get(id) || []) excluded.add(child)
+  }
+  const categories = props.categories.filter(c=>!excluded.has(c.id)).map(c=>({
+    ...c,hidden:hidden.has(c.id),background:prefs.colors?.[c.id] || undefined,
+  }))
+  const items = props.items.filter(item=>!excluded.has(item.category_id))
   const [draft, setDraft] = useState(null)
   const {state, busy, error, save} = useCanvasWidgets(props.universeId)
   const positions = state?.positions ?? {}
@@ -75,15 +105,16 @@ export function UniverseCanvas(props) {
     sections.push({id:widget.tag, name:widget.title || widget.tag, emoji:'✎'})
     rows.push({group:widget.tag, widget, hint:widget.title || widget.tag})
   }
-  const stars = new Set(props.favorites)
+
   return <div className="universe-canvas">
-    {draft && <NewItem {...props} categoryId={draft.categoryId} createType={draft.type}
+    {draft && <NewItem {...props} categories={categories} categoryId={draft.categoryId} createType={draft.type}
       onTypeChange={type=>setDraft({...draft,type})} onCreate={()=>setDraft(null)} />}
     <div className="canvas-tools">
       <button aria-label="Add root category" onClick={()=>props.onCategoryAction('add',{parentId:null})}>+ Category</button>
       <button onClick={()=>setDraft({type:'markdown',categoryId:null})}>+ Item</button>
       <button disabled={!state || !!editing} onClick={() => setEditing({title:'', body:''})}>+ Widget</button>
       <button disabled={!state || busy} onClick={() => save({action:'reset'})}>Auto-arrange</button>
+      <label><input type="checkbox" checked={!!prefs.showHidden} onChange={e=>update({showHidden:e.target.checked})}/> Show hidden</label>
       {error && <span role="alert">{error}</span>}
     </div>
     {editing && <CanvasWidgetEditor widget={editing} widgets={state.widgets} error={error}
@@ -92,20 +123,43 @@ export function UniverseCanvas(props) {
     <div style={{position:'relative', flex:1}}>
       <CategoryCanvas key={generation} universeId={props.universeId} contentType="universe"
         emptyBody="Add a category or item to get started in Explorer."
-        categories={[...sections, ...props.categories]} items={[...rows, ...props.items.map(item => ({item}))]}
+        categories={[...sections, ...categories]} items={[...rows, ...items.map(item => ({item}))]}
         getCategoryId={row => row.group ?? row.item.category_id}
         getItemId={row => `${row.group ?? 'content'}:${keyOf(row.item)}`}
         getItemTitle={row => row.item?.title ?? row.hint}
         positionMap={positions} uncategorizedPos={positions.uncategorized}
         onMoveCategory={async (tag,x,y) => { if (!await save({action:'move',tag,x,y})) setGeneration(n => n+1) }}
-        getCategoryBackground={category => custom.get(category.id)?.bg_color}
+        getCategoryBackground={category => custom.get(category.id)?.bg_color || category.background}
         renderCategoryActions={(category, context) => {
           const detail = context?.detail
           const widget = custom.get(category.id)
-          if (category.isUncategorized || props.categories.some(c=>c.id === category.key)) {
+          const source = byId.get(category.key)
+          if (category.isUncategorized || source) {
             const label = `Add item to ${category.name}`
-          const empty = !category.children.length && !category.itemNodes.length
+          const empty = !children.has(category.key) && !category.itemNodes.length
+          const isHidden = hidden.has(category.key)
           return <div className="category-actions" onPointerDown={e=>e.stopPropagation()}>
+            {detail && source && <>
+              <button aria-label={`${isHidden ? 'Show' : 'Hide'} ${category.name}`} onClick={()=>{
+                if (isHidden) hidden.delete(source.id)
+                else hidden.add(source.id)
+                update({hidden:[...hidden]})
+                if (!prefs.showHidden) context.close()
+              }}>{isHidden ? 'Show' : 'Hide'}</button>
+              <form onSubmit={e=>{
+                e.preventDefault()
+                props.onCategoryAction('emoji',{id:source.id,emoji:e.currentTarget.elements.emoji.value.trim()})
+              }}>
+                <input name="emoji" aria-label="Category emoji" placeholder="Emoji" size={5} defaultValue={source.emoji || ''}/>
+                <button>Save emoji</button>
+              </form>
+              <select aria-label="Category background" value={prefs.colors?.[source.id] || ''}
+                onChange={e=>update({colors:{...prefs.colors,[source.id]:e.target.value}})}>
+                <option value="">Transparent</option>
+                {['slate','red','orange','yellow','green','teal','blue','purple','pink'].map(color=>
+                  <option key={color} value={color}>{color[0].toUpperCase()+color.slice(1)}</option>)}
+              </select>
+            </>}
             <button type="button" className="canvas-add" aria-label={label} title={label}
               onClick={()=>setDraft({type:'markdown',categoryId:category.isUncategorized ? null : category.key})}>+</button>
             {!category.isUncategorized && <>
@@ -134,12 +188,10 @@ export function UniverseCanvas(props) {
           </div>
           const {item, hint} = node.item
           if (!item) return <span key={node.id} className="canvas-hint">{hint}</span>
-          const starred = stars.has(keyOf(item))
+
           return <CanvasItemRow key={node.id} {...style} node={{...node,item}} title={item.title}
             icon={<ItemIcon type={item.type}/>} onOpen={props.onOpen}
-            actions={<><ActionIconButton title={starred ? `Remove ${item.title} from favorites` : `Add ${item.title} to favorites`}
-              onClick={() => props.onFavorite(item)}>{starred ? '★' : '☆'}</ActionIconButton>
-              <ItemMenu {...props} item={item} canvas /></>} />
+            actions={<ItemMenu {...props} item={item} canvas />} />
         }} />
     </div>
   </div>

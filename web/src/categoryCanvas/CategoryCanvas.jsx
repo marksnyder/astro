@@ -105,6 +105,7 @@ function CategorySection({
           style={canDrag ? undefined : { cursor: 'pointer' }}
         >
           <span className="city-district-glyph">{category.emoji}</span>
+          {category.hidden && <small>Hidden</small>}
           <div>
             <h3>{category.name}</h3>
           </div>
