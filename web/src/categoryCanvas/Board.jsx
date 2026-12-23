@@ -68,14 +68,14 @@ export function Details({board,groups,renderItem,renderCategoryActions}) {
   useEffect(()=>{ if (!card) board.close() },[card,board])
   if (!card) return null
   const widget = root.itemNodes[0]?.item.widget
+  const accents = !trail.length && <div className="board-settings" role="group" aria-label="Accent color">
+      {palette.map(color=><button key={color} aria-label={`Accent ${color}`} aria-pressed={root.color.accent===color} style={{background:color}} onClick={()=>board.update(root.id,{accent:color})}/>)}
+    </div>
   return <div className="board-shade" onClick={e=>{if(e.target===e.currentTarget) board.close()}}>
     <section className="board-details" role="dialog" aria-modal="true" aria-label="Container details" style={{'--district-accent':root.color.accent}}>
-    <div className="board-heading"><h2 tabIndex={-1} ref={title}><span aria-hidden="true">{card.emoji} </span>{card.name}</h2>{renderCategoryActions?.(card, {detail:true,close:board.close})}<button aria-label="Close details" onClick={board.close}>×</button></div>
+    <div className="board-heading"><h2 tabIndex={-1} ref={title}><span aria-hidden="true">{card.emoji} </span>{card.name}</h2>{renderCategoryActions?.(card, {detail:true,close:board.close,accents})}<button title="Close details" aria-label="Close details" onClick={board.close}>×</button></div>
     {trail.map((ancestor,i)=><button key={ancestor.id} onClick={()=>board.setPath(board.path.slice(0,i+1))}>‹ {ancestor.name}</button>)}
-    {!trail.length && <div className="board-settings">
-
-      {palette.map(color=><button key={color} aria-label={`Accent ${color}`} aria-pressed={root.color.accent===color} style={{background:color}} onClick={()=>board.update(root.id,{accent:color})}/>)}
-    </div>}
+    {(widget || card.isUncategorized) && accents}
     {!widget && <input type="search" aria-label="Filter container" placeholder={`Filter ${card.name}`} value={filter} onChange={e=>setFilter(e.target.value)}/>}
     <div className="board-rows"><Rows {...{card,board,renderItem,filter}} detail/></div>
     </section>

@@ -48,7 +48,7 @@
 .view-switch button { border:none; padding:6px 11px; border-radius:7px; background:none; color:#c0cee2; font:inherit; font-size:13px; cursor:pointer; }
 .view-switch button[aria-pressed=true] { background:#21517c; color:white; }
 .universe-canvas .city-tower-link > svg { flex:none; margin-right:8px; color:color-mix(in srgb,var(--district-accent),white 45%); }
-.board-details button,.board-details input,.board-details select,.board-folder { color:#e4efff; background:#142435; border:1px solid #384c67; border-radius:8px; padding:8px; font:inherit; }
+.board-details button:not(:where(.dashboard-color-swatch)),.board-details input,.board-details select,.board-folder { color:#e4efff; background:#142435; border:1px solid #384c67; border-radius:8px; padding:8px; font:inherit; }
 .board-details button,.board-folder { cursor:pointer; }
 .board-heading,.board-settings { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
 .board-heading h2 { color:color-mix(in srgb,var(--district-accent),white 50%); font-size:21px; margin:0 auto 0 0; overflow-wrap:anywhere; }
@@ -113,9 +113,23 @@ dialog.ue-modal :is(select,input) { padding:9px; background:#09172a; color:#edf5
   color:#d8efff; background:#14273d; border:1px solid #6ba8ce; border-radius:8px; font-size:20px; line-height:1;
 }
 .category-actions { display:flex; gap:4px; opacity:0; z-index:6; }
-.board-heading .category-actions { opacity:1; align-items:center; flex-wrap:wrap; }
-.board-heading .category-delete { color:#ffbaba; border-color:#ba6161; margin-inline:8px; }
-.board-heading .category-delete:hover { background:#702939; color:white; }
+.board-heading .category-actions { opacity:1; align-items:center; gap:5px; }
+.board-heading :is(.category-actions > button,.emoji-trigger-btn,.dashboard-color-trigger,button[aria-label="Close details"]) {
+  display:grid; place-items:center; width:32px; height:32px; padding:0; border-radius:8px;
+  color:#dbeafa; background:#ffffff08; border:1px solid #ffffff24; opacity:1;
+}
+.board-heading button:not(.dashboard-color-swatch):hover { background-color:#ffffff1f; color:white; }
+.board-heading button:focus-visible { outline:2px solid #90d5ff; outline-offset:2px; }
+.board-heading .category-actions > .category-delete { color:#ffaaaa; margin-inline-start:6px; }
+.board-heading .category-actions > .category-delete:hover { background:#702939; color:white; }
+.board-heading .dashboard-color-popover { width:184px; padding:12px; background:#101e30; border:1px solid #40566d; }
+.board-heading .dashboard-color-swatches { display:grid; grid-template-columns:repeat(5,24px); justify-content:space-between; }
+@media (max-width:680px) {
+  .board-heading .dashboard-color-popover { position:fixed; top:28vh; right:50%; transform:translateX(50%); }
+}
+.board-heading .accent-label { display:block; margin:12px 0 8px; font-size:12px; color:#b7ccdf; }
+.board-heading .board-settings { margin:0; justify-content:space-between; gap:4px; }
+.board-heading .board-settings button { padding:0; border-radius:50%; }
 .city-district-header > .category-actions { position:absolute; right:10px; }
 :is(.city-district,.board-details):hover .category-actions,.category-actions:focus-within { opacity:1; }
 .city-district-header:has(.category-actions) .city-district-landmark { padding-right:102px; }

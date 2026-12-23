@@ -46,7 +46,7 @@ function BgColorSwatches({ value, onChange }) {
   )
 }
 
-function BgColorPopover({ value, onChange }) {
+export function BgColorPopover({ value, onChange, children }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   const active = getBgColorMeta(value)
@@ -59,7 +59,7 @@ function BgColorPopover({ value, onChange }) {
       }
     }
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') { e.preventDefault(); setOpen(false); rootRef.current?.querySelector('button')?.focus() }
     }
     document.addEventListener('mousedown', handlePointerDown)
     document.addEventListener('keydown', handleKeyDown)
@@ -104,6 +104,7 @@ function BgColorPopover({ value, onChange }) {
               setOpen(false)
             }}
           />
+          {children}
         </div>
       )}
     </div>

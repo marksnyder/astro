@@ -100,10 +100,18 @@ export function EmojiPopover({
       const inPopover = popoverElRef.current?.contains(e.target)
       if (!inTrigger && !inPopover) setOpen(false)
     }
+    const escape = e => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    document.addEventListener('keydown', escape, true)
     const timer = window.setTimeout(() => {
       document.addEventListener('mousedown', handler)
     }, 0)
     return () => {
+      document.removeEventListener('keydown', escape, true)
       window.clearTimeout(timer)
       document.removeEventListener('mousedown', handler)
     }
@@ -168,6 +176,8 @@ export function EmojiPopover({
           if (next) setPos(next)
           setOpen(true)
         }}
+        aria-label={tip}
+        aria-expanded={open}
         title={tip}
       >
         {display}

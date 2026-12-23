@@ -3,7 +3,8 @@ import { formatCategoryHierarchyLabel } from './categoryHierarchy'
 import { createItem } from './explorerCreate'
 import CategoryCanvas from './categoryCanvas/CategoryCanvas'
 import { CanvasItemRow } from './categoryCanvas/CanvasItemRow'
-import {WidgetMarkdown} from './Dashboard'
+import {EmojiPopover} from './CategoryTree'
+import {BgColorPopover, WidgetMarkdown} from './Dashboard'
 import CanvasWidgetEditor from './CanvasWidgetEditor'
 import useCanvasWidgets from './useCanvasWidgets'
 import './UniverseExplorer.css'
@@ -140,25 +141,24 @@ function Explorer(props) {
           const isHidden = hidden.has(category.key)
           return <div className="category-actions" onPointerDown={e=>e.stopPropagation()}>
             {detail && source && <>
-              <button aria-label={`${isHidden ? 'Show' : 'Hide'} ${category.name}`} onClick={()=>{
+              <EmojiPopover key={source.id} emoji={source.emoji} triggerEmoji="☺"
+                onSelect={emoji=>props.onCategoryAction('emoji',{id:source.id,emoji})}
+                onClear={()=>props.onCategoryAction('emoji',{id:source.id,emoji:null})} />
+              <BgColorPopover value={prefs.colors?.[source.id]}
+                onChange={color=>update({colors:{...prefs.colors,[source.id]:color}})}>
+                {context.accents && <><span className="accent-label">Accent</span>{context.accents}</>}
+              </BgColorPopover>
+              <button title={isHidden ? 'Show category' : 'Hide category'} aria-label={`${isHidden ? 'Show' : 'Hide'} ${category.name}`} onClick={()=>{
                 if (isHidden) hidden.delete(source.id)
                 else hidden.add(source.id)
                 update({hidden:[...hidden]})
                 if (!prefs.showHidden) context.close()
-              }}>{isHidden ? 'Show' : 'Hide'}</button>
-              <form onSubmit={e=>{
-                e.preventDefault()
-                props.onCategoryAction('emoji',{id:source.id,emoji:e.currentTarget.elements.emoji.value.trim()})
               }}>
-                <input name="emoji" aria-label="Category emoji" placeholder="Emoji" size={5} defaultValue={source.emoji || ''}/>
-                <button>Save emoji</button>
-              </form>
-              <select aria-label="Category background" value={prefs.colors?.[source.id] || ''}
-                onChange={e=>update({colors:{...prefs.colors,[source.id]:e.target.value}})}>
-                <option value="">Transparent</option>
-                {['slate','red','orange','yellow','green','teal','blue','purple','pink'].map(color=>
-                  <option key={color} value={color}>{color[0].toUpperCase()+color.slice(1)}</option>)}
-              </select>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                  {!isHidden && <path d="M3 3l18 18"/>}
+                </svg>
+              </button>
             </>}
             <button type="button" className="canvas-add" aria-label={label} title={label}
               onClick={()=>setDraft({type:'markdown',categoryId:category.isUncategorized ? null : category.key})}>+</button>
@@ -169,11 +169,11 @@ function Explorer(props) {
                   <path d="M2 5h8l2 3h10v12H2z M12 11v6m-3-3h6" />
                 </svg>
               </button>
-              {empty && <button type="button" className={detail ? 'category-delete' : 'canvas-add'} title="Delete empty category" aria-label={detail ? undefined : `Delete ${category.name}`}
+              {empty && <button type="button" className="canvas-add category-delete" title="Delete empty category" aria-label={detail ? 'Delete category' : `Delete ${category.name}`}
                 onClick={()=>props.onCategoryAction('delete',{id:category.key,name:category.name})}>
-                {detail ? 'Delete category' : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
-                </svg>}
+                </svg>
               </button>}
             </>}
           </div>

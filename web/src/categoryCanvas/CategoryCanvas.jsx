@@ -225,7 +225,7 @@ export default function CategoryCanvas({
   useEffect(()=>{
     if (!detailOpen) return
     function escape(e) {
-      if (e.key === 'Escape' && !document.querySelector('.workspace-window, dialog[open], :popover-open, .br-modal, .global-search-overlay')) board.close()
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.workspace-window, dialog[open], :popover-open, .br-modal, .global-search-overlay')) board.close()
     }
     window.addEventListener('keydown',escape)
     return ()=>window.removeEventListener('keydown',escape)
