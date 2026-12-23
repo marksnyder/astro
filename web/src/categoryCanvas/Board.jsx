@@ -36,7 +36,7 @@ function Rows({card,board,renderItem,matchIds,detail=false,filter=''}) {
   const nodes = card.itemNodes.filter(n=>!query || (n.item.item?.title || n.item.hint || '').toLowerCase().includes(query))
   const preview = !detail && card.mode === 'preview' && !matchIds
   return <>
-    {folders.slice(0,preview ? 3 : undefined).map(child=><button key={child.id} aria-label={child.name} className="board-folder"
+    {folders.map(child=><button key={child.id} aria-label={child.name} className="board-folder"
       title={child.itemNodes.slice(0,3).map(n=>n.item.item?.title).join(' · ') || child.name}
       onClick={e=>{
         if (!detail) board.open(card,e.currentTarget.closest('.city-district'))

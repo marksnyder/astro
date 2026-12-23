@@ -25,9 +25,12 @@ export function useBoard(storageKey) {
 
 export function sizeCard(card,settings={}) {
   const widget = card.itemNodes[0]?.item.widget
-  const mode = settings.mode || (widget ? 'widget' : 'preview')
-  const rows = card.itemCount + card.children.length
-  const height = mode === 'compact' ? 84 : widget ? 258 : 88 + 46 * Math.min(rows, mode === 'expanded' ? 9 : 3)
+  const folders = card.children.length
+  // Old compact preferences and short manual sizes must not hide folders.
+  const mode = folders && settings.mode === 'compact' ? 'preview' : settings.mode || (widget ? 'widget' : 'preview')
+  const rows = Math.min(card.itemCount + folders, mode === 'expanded' ? 9 : 3)
+  const defaultHeight = mode === 'compact' ? 84 : widget ? 258 : 88 + 46 * rows
+  const height = Math.max(settings.height || defaultHeight, folders ? 88 + 46 * folders : 0)
   const accent = settings.accent || card.color.accent
-  return {...card,mode,width:settings.width || card.width,height:settings.height || height,color:{...card.color,accent}}
+  return {...card,mode,width:settings.width || card.width,height,color:{...card.color,accent}}
 }

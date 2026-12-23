@@ -8,7 +8,7 @@ import { Buffer } from 'node:buffer'
 const require = createRequire(import.meta.url)
 let chromium
 try { chromium = require('playwright').chromium } catch { /* optional browser */ }
-async function mount(t, canvas = false, tree = false) {
+async function mount(t, canvas = false, tree = false, extraFolders = 0) {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
@@ -38,7 +38,9 @@ async function mount(t, canvas = false, tree = false) {
       const category = 2
       if (${canvas}) return <UniverseCanvas universeId={7} items={${tree} ? Array.from({length:18},(_,id)=>({type:'markdown',id,title:'Note '+id,category_id:id===17?2:1})) : []}
         onCategoryAction={(action,payload)=>events.push([action,payload])}
-        categories={${tree} ? [{id:1,name:'Root'},{id:2,name:'Sub',parent_id:1},{id:3,name:'Empty',parent_id:1}] : []} favorites={[]} recent={[]} onRefresh={()=>events.push("refresh")} onOpen={item=>events.push(item.title)} />
+        categories={${tree} ? [{id:1,name:'Root'},{id:2,name:'Sub',parent_id:1},{id:3,name:'Empty',parent_id:1},
+          ...Array.from({length:${extraFolders}},(_,i)=>({id:4+i,name:'Team '+i,parent_id:1}))] : []}
+        favorites={[]} recent={[]} onRefresh={()=>events.push("refresh")} onOpen={item=>events.push(item.title)} />
       return !type ? <button onClick={()=>create("markdown")}>+ New</button> : <NewItem onTypeChange={create} items={['markdown','script','document','diagram','table','link'].map(type => ({type,id:1,title:type+' title',category_id:2}))}
         categories={[{name:'Parent',id:1},{name:'Child',id:2,parent_id:1}]} universeId={7}
         createType={type} onCreate={create} categoryId={category}
@@ -52,6 +54,19 @@ async function mount(t, canvas = false, tree = false) {
   }
   return page
 }
+
+test('root card fits every subcategory and opens the last directly', {skip:!chromium}, async t => {
+  const page = await mount(t,true,true,10)
+  const rows = page.locator('.city-district .board-rows').filter({has:page.getByLabel('Sub',{exact:true})})
+  await rows.waitFor()
+  const folders = rows.locator('.board-folder')
+  assert.equal(await folders.count(),12)
+  assert.ok(await rows.evaluate(el=>el.scrollHeight <= el.clientHeight))
+  const last = folders.last()
+  const name = await last.getAttribute('aria-label')
+  await last.click()
+  await page.getByRole('dialog').getByRole('heading',{name,exact:true}).waitFor()
+})
 
 async function readingTree(t) {
   const page = await mount(t,true,true)
