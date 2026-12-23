@@ -331,12 +331,24 @@ def update_category(cat_id: int, name: str | None = None, emoji: str | None = ..
     return _row_to_category(row) if row else None
 
 
-def delete_category(cat_id: int) -> bool:
+def delete_category(cat_id: int, *, empty_only=False, universe_id=None) -> bool:
     conn = _get_conn()
-    cur = conn.execute("DELETE FROM categories WHERE id = ?", (cat_id,))
-    conn.commit()
-    conn.close()
-    return cur.rowcount > 0
+    try:
+        with conn:
+            if empty_only:
+                # Lock before checking so a concurrent insert cannot be orphaned.
+                conn.execute("BEGIN IMMEDIATE")
+                if not conn.execute("SELECT 1 FROM categories WHERE id=? AND universe_id=?",
+                                    (cat_id, universe_id)).fetchone():
+                    return False
+                if conn.execute("SELECT 1 FROM categories WHERE parent_id=?", (cat_id,)).fetchone() or any(
+                    conn.execute(f"SELECT 1 FROM {table} WHERE category_id=? LIMIT 1", (cat_id,)).fetchone()
+                    for table in ('markdowns', 'diagrams', 'tables_', 'scripts', 'document_meta', 'links')
+                ):
+                    raise ValueError('Category is not empty')
+            return conn.execute("DELETE FROM categories WHERE id = ?", (cat_id,)).rowcount > 0
+    finally:
+        conn.close()
 
 
 def move_category(cat_id: int, direction: str) -> Category | None:

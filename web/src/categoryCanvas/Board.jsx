@@ -41,7 +41,7 @@ function Rows({card,board,renderItem,matchIds,detail=false,filter=''}) {
       onClick={e=>{
         if (!detail) board.open(card,e.currentTarget.closest('.city-district'))
         board.setPath([...(detail ? board.path : [card.id]),child.id])
-      }}>▸ {child.name}<span>{child.totalItemCount} ›</span></button>)}
+      }}>▸ {child.name}<span>›</span></button>)}
     {nodes.slice(0,preview ? Math.max(0,3-folders.length) : undefined).map(node=>renderItem({node,category:card,color:card.color,highlighted:matchIds?.has(node.id),dimmed:matchIds && !matchIds.has(node.id)}))}
     {!folders.length && !nodes.length && <p>No matching items</p>}
   </>
@@ -65,9 +65,11 @@ export function Details({board,groups,renderItem,renderCategoryActions}) {
     card = card?.children.find(c=>c.id===id)
   }
   useEffect(()=>{ title.current?.focus({preventScroll:true}) },[])
+  useEffect(()=>{ if (!card) board.close() },[card,board])
   if (!card) return null
   const widget = root.itemNodes[0]?.item.widget
-  return <aside className="board-details" aria-label="Container details" style={{'--district-accent':root.color.accent}}>
+  return <div className="board-shade" onClick={e=>{if(e.target===e.currentTarget) board.close()}}>
+    <section className="board-details" role="dialog" aria-modal="true" aria-label="Container details" style={{'--district-accent':root.color.accent}}>
     <div className="board-heading"><h2 tabIndex={-1} ref={title}>{card.name}</h2>{renderCategoryActions?.(card)}<button aria-label="Close details" onClick={board.close}>×</button></div>
     {trail.map((ancestor,i)=><button key={ancestor.id} onClick={()=>board.setPath(board.path.slice(0,i+1))}>‹ {ancestor.name}</button>)}
     {!trail.length && <div className="board-settings">
@@ -78,5 +80,6 @@ export function Details({board,groups,renderItem,renderCategoryActions}) {
     </div>}
     {!widget && <input type="search" aria-label="Filter container" placeholder={`Filter ${card.name}`} value={filter} onChange={e=>setFilter(e.target.value)}/>}
     <div className="board-rows"><Rows {...{card,board,renderItem,filter}} detail/></div>
-  </aside>
+    </section>
+  </div>
 }

@@ -611,8 +611,12 @@ def api_set_uncategorized_browse_position(uid: int, req: BrowsePositionRequest, 
 
 
 @app.delete("/api/categories/{cat_id}")
-def api_delete_category(cat_id: int):
-    if not delete_category(cat_id):
+def api_delete_category(cat_id: int, empty_only: bool = False, universe_id: Optional[int] = None):
+    try:
+        deleted = delete_category(cat_id, empty_only=empty_only, universe_id=universe_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if not deleted:
         raise HTTPException(status_code=404, detail="Category not found")
     return {"ok": True}
 

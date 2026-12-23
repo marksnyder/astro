@@ -4,6 +4,7 @@ export function CanvasItemRow({
   highlighted,
   dimmed,
   title,
+  icon,
   subtitle = '',
   onOpen,
   actions = null,
@@ -36,6 +37,7 @@ export function CanvasItemRow({
           onPointerDown={(event) => event.stopPropagation()}
           title={title}
         >
+          {icon}
           <span className="city-tower-copy">
             <span className="city-tower-title">{title || 'Untitled'}</span>
             {subtitle ? <span className="city-tower-meta">{subtitle}</span> : null}

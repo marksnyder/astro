@@ -129,6 +129,7 @@ export function buildCategoryLayout({
   positionMap = {},
   uncategorizedPos = null,
   includeUncategorized = true,
+  includeEmpty = false,
   expandedCategoryIds = new Set(),
   rootSize = null,
 }) {
@@ -181,7 +182,7 @@ export function buildCategoryLayout({
     const ownItems = itemsByCategory.get(key) || []
     const childCategories = isUncategorized
       ? []
-      : (childrenByParent.get(key) || []).filter((child) => computeSubtreeCount(child.id) > 0)
+      : (childrenByParent.get(key) || []).filter((child) => includeEmpty || computeSubtreeCount(child.id) > 0)
 
     const childLayouts = childCategories.map((child) => layoutCategoryNode(child.id, depth + 1))
     const {
@@ -241,7 +242,7 @@ export function buildCategoryLayout({
 
   const rootKeys = []
   for (const category of childrenByParent.get(null) || []) {
-    if (computeSubtreeCount(category.id) > 0) rootKeys.push(category.id)
+    if (includeEmpty || computeSubtreeCount(category.id) > 0) rootKeys.push(category.id)
   }
   if (includeUncategorized && computeSubtreeCount('uncategorized') > 0) {
     rootKeys.push('uncategorized')

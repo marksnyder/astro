@@ -5,9 +5,9 @@ async function request(url, command) {
     signal: AbortSignal.timeout(15000),
     ...(command && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(command)}),
   })
-  if (!response.ok) throw new Error(`Canvas ${command ? 'save' : 'refresh'} failed (${response.status})`)
+  if (!response.ok) throw new Error(`Explorer ${command ? 'save' : 'refresh'} failed (${response.status})`)
   const state = await response.json()
-  if (!Array.isArray(state?.widgets) || !state.positions) throw new Error('Invalid Canvas response')
+  if (!Array.isArray(state?.widgets) || !state.positions) throw new Error('Invalid Explorer response')
   return state
 }
 
@@ -42,10 +42,10 @@ export default function useCanvasWidgets(uid) {
         }
         if (!disposed && token === version.current) {
           setState(prev => JSON.stringify(prev) === JSON.stringify(next) ? prev : next)
-          setError(prev => prev.startsWith('Canvas refresh') ? '' : prev)
+          setError(prev => prev.startsWith('Explorer refresh') ? '' : prev)
         }
       } catch {
-        if (!disposed && token === version.current) setError('Canvas refresh failed. Retrying…')
+        if (!disposed && token === version.current) setError('Explorer refresh failed. Retrying…')
       } finally { reading = false }
     }
     refresh()
@@ -64,7 +64,7 @@ export default function useCanvasWidgets(uid) {
         setState(next)
         return true
       } catch (e) {
-        setError(e.message || 'Canvas save failed')
+        setError(e.message || 'Explorer save failed')
         return false
       } finally { if (token === version.current) setBusy(false) }
     })

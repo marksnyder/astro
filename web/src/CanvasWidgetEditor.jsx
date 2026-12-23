@@ -10,12 +10,12 @@ export default function CanvasWidgetEditor({widget, widgets, close, busy, save, 
       if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(tag) || /^\d+$/.test(tag) || tag === 'uncategorized') {
         throw new Error('Start with a letter or digit. Use letters, digits, hyphens or underscores, not just numbers or “uncategorized”.')
       }
-      if (widgets.some(w => w.tag === tag)) throw new Error('This Canvas already has a widget with that tag.')
+      if (widgets.some(w => w.tag === tag)) throw new Error('Explorer already has a widget with that tag.')
     }
     if (!await save({action:'upsert', ...fields, create_only:!widget.tag})) throw new Error('Could not save this widget. Check the tag and try again.')
   }
   async function remove() {
-    if (window.confirm(`Delete “${widget.title || widget.tag}” from this Canvas?`) && await save({action:'remove',tag:widget.tag})) close()
+    if (window.confirm(`Delete “${widget.title || widget.tag}” from Explorer?`) && await save({action:'remove',tag:widget.tag})) close()
   }
   return createPortal(<WidgetEditorModal canvas mode={widget.tag ? 'edit' : 'create'} initial={widget}
     onSave={submit} onClose={close} busy={busy} onDelete={widget.tag ? remove : undefined}

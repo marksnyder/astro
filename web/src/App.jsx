@@ -3,36 +3,22 @@ import './App.css'
 import './desk.css'
 import useDesk from './useDesk'
 import { itemKey } from './workspace'
-import { UniverseExplorer, UniverseCanvas } from './UniverseExplorer'
+import { NewItem, UniverseCanvas } from './UniverseExplorer'
 import { WorkspaceLinksProvider, RelatedLinks } from './WorkspaceLinks'
-import MarkdownsPanel, { MarkdownEditorView } from './MarkdownsPanel'
-import ArchivePanel from './ArchivePanel'
-import LinksCanvasTab from './BrowseLinks'
-import DiagramsPanel, { DiagramEditorView } from './DiagramsPanel'
-import TablesPanel, { TableEditorView } from './TablesPanel'
+import { MarkdownEditorView } from './MarkdownsPanel'
+import LinkOffer from './BrowseLinks'
+import { DiagramEditorView } from './DiagramsPanel'
+import { TableEditorView } from './TablesPanel'
 import AgentTasksPanel from './AgentTasksPanel'
 import PythonTasksPanel from './PythonTasksPanel'
 import AgentSkillsPanel from './AgentSkillsPanel'
-import ScriptsPanel, { ScriptEditorView } from './ScriptsPanel'
+import { ScriptEditorView } from './ScriptsPanel'
 import CategoryTree from './CategoryTree'
 import ChatBackground from './ChatBackground'
 import Dashboard from './Dashboard'
 import SlackManifestGenerator from './SlackManifestGenerator'
 import GlobalSearch, { GlobalSearchTrigger } from './GlobalSearch'
 import { DEFAULT_AGENT_TASK_MESSAGE_TEMPLATE } from './agentTaskDefaults'
-
-const DASHBOARD_TAB = { id: 'dashboard', type: 'dashboard', title: 'Dashboard', closable: false }
-
-const BROWSER_TABS = {
-  markdowns: { id: 'browser-markdowns', type: 'browser-markdowns', title: 'Markdowns' },
-  archive: { id: 'browser-archive', type: 'browser-archive', title: 'Documents' },
-  diagrams: { id: 'browser-diagrams', type: 'browser-diagrams', title: 'Diagrams' },
-  tables: { id: 'browser-tables', type: 'browser-tables', title: 'Tables' },
-  scripts: { id: 'browser-scripts', type: 'browser-scripts', title: 'Scripts' },
-  categories: { id: 'browser-categories', type: 'browser-categories', title: 'Categories' },
-}
-
-const BROWSER_TAB_TYPES = new Set(Object.values(BROWSER_TABS).map((t) => t.type))
 
 const _originalFetch = window.fetch
 window.fetch = function(url, opts = {}) {
@@ -745,7 +731,7 @@ function HelpDialog({ onClose }) {
                 Invite the bot to channels you want to use for agent tasks.
               </p>
               <p>
-                Create tasks in the Agent Tasks tab; when you run or schedule them, Astro posts formatted markdown
+                Create tasks in the Agent Tasks window; when you run or schedule them, Astro posts formatted markdown
                 instructions to the selected Slack channel. Agents can read those messages and use MCP tools to
                 work with your knowledge base.
               </p>
@@ -1812,7 +1798,6 @@ function UniverseRoot() {
   }, [])
 
   const [jump, setJump] = useState(null)
-  const [panel, setPanel] = useState({})
   const [initialView, setInitialView] = useState(null)
   const switchUniverse = useCallback((uid, result = null, view = null) => {
     setInitialView(view)
@@ -1826,26 +1811,19 @@ function UniverseRoot() {
   }, [])
 
   if (!currentUniverseId) return <div className="app">Loading Universe…</div>
-    return <Workbench key={currentUniverseId} {...{currentUniverseId, universes, switchUniverse, fetchUniverses, jump, initialView, panel, setPanel}} />
+    return <Workbench key={currentUniverseId} {...{currentUniverseId, universes, switchUniverse, fetchUniverses, jump, initialView}} />
 }
 
-function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetchUniverses, jump, initialView, panel, setPanel}) {
+function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetchUniverses, jump, initialView}) {
   const [categories, setCategories] = useState([])
   const [quickView, setQuickView] = useState(null)
-  const [markdownRefreshKey, setMarkdownRefreshKey] = useState(0)
-  const [diagramRefreshKey, setDiagramRefreshKey] = useState(0)
-  const [tableRefreshKey, setTableRefreshKey] = useState(0)
-  const [scriptRefreshKey, setScriptRefreshKey] = useState(0)
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false)
   const [pendingLinkOffer, setPendingLinkOffer] = useState(null)
 
-  const { container, recordScroll, keep, forget, error:deskError, setError:setDeskError, tabs, setTabs, activeTabId, setActiveTabId, activeTab, markdownViewMode, setMarkdownViewMode, explorer } = useDesk(currentUniverseId, DASHBOARD_TAB, setQuickView, initialView)
-  const switchUniverse = useCallback((uid, result) => {
-    navigate(uid, result, activeTabId === 'canvas' || activeTabId === 'dashboard' ? activeTabId : null)
-  }, [navigate, activeTabId])
+  const {container, recordScroll, forget, error:deskError, setError:setDeskError, view, setView, modal, setModal,
+    markdownViewMode, setMarkdownViewMode, explorer} = useDesk(currentUniverseId, setQuickView, initialView)
+  const switchUniverse = useCallback((uid, result) => navigate(uid, result, view), [navigate, view])
   const { active, items, onOpen, onCreate, onFavorite, favorites } = explorer
-  const tabsBarRef = useRef(null)
-  const [tabsOverflow, setTabsOverflow] = useState({ left: false, right: false })
 
   const fetchCategories = useCallback(() => {
     const params = currentUniverseId ? `?universe_id=${currentUniverseId}` : ''
@@ -1855,125 +1833,34 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
       .catch(() => {})
   }, [currentUniverseId])
 
-  const switchToTab = useCallback((tabId) => {
-    setActiveTabId(tabId)
-  }, [setActiveTabId])
-
-  const openBrowserTab = useCallback((kind) => {
-    const spec = BROWSER_TABS[kind]
-    if (!spec) return
-    setTabs((prev) => {
-      if (prev.find((t) => t.id === spec.id)) return prev
-      return [...prev, { ...spec, closable: true }]
-    })
-    setActiveTabId(spec.id)
-  }, [setTabs, setActiveTabId])
-
-  const openLinksCanvasTab = useCallback(() => {
-    const tabId = 'links-canvas'
-    setTabs(prev => {
-      if (prev.find(t => t.id === tabId)) return prev
-      return [...prev, { id: tabId, type: 'links-canvas', title: 'Links', closable: true }]
-    })
-    setActiveTabId(tabId)
-  }, [setTabs, setActiveTabId])
-
-  const openAgentTasksTab = useCallback(() => {
-    const tabId = 'agent-tasks'
-    setTabs(prev => {
-      if (prev.find(t => t.id === tabId)) return prev
-      return [...prev, { id: tabId, type: 'agent-tasks', title: 'Agent Tasks', closable: true }]
-    })
-    setActiveTabId(tabId)
-  }, [setTabs, setActiveTabId])
-
-  const openPythonTasksTab = useCallback(() => {
-    const tabId = 'python-tasks'
-    setTabs(prev => {
-      if (prev.find(t => t.id === tabId)) return prev
-      return [...prev, { id: tabId, type: 'python-tasks', title: 'Python Tasks', closable: true }]
-    })
-    setActiveTabId(tabId)
-  }, [setTabs, setActiveTabId])
-
-  const openAgentSkillsTab = useCallback(() => {
-    const tabId = 'agent-skills'
-    setTabs(prev => {
-      if (prev.find(t => t.id === tabId)) return prev
-      return [...prev, { id: tabId, type: 'agent-skills', title: 'Agent Skills', closable: true }]
-    })
-    setActiveTabId(tabId)
-  }, [setTabs, setActiveTabId])
-
-  const openMarkdownTab = useCallback((markdown) => {
-    const key = markdown._new ? 'new' : markdown.id
-    const tabId = `markdown-${key}`
-    setTabs(prev => {
-      const existing = prev.find(t => t.id === tabId)
-      if (existing) {
-        return prev.map(t => t.id === tabId ? { ...t, data: markdown, title: markdown.title || 'Untitled' } : t)
-      }
-      return [...prev, { id: tabId, type: 'markdown', title: markdown.title || 'Untitled', closable: true, data: markdown }]
-    })
-    setActiveTabId(tabId)
-  }, [setTabs, setActiveTabId])
-
-  const openDiagramTab = useCallback(async (diagram) => {
-    let d = diagram
-    if (!diagram._new && diagram.id != null && (diagram.data === undefined || diagram.data === null)) {
-      try {
-        const res = await fetch(`/api/diagrams/${diagram.id}`)
-        if (!res.ok) return
-        d = await res.json()
-      } catch {
-        return
-      }
+  const openOffer = useCallback(() => setModal({type:'offer',title:'Save link'}), [setModal])
+  function openEditor(type, data) {
+    setModal({type, data, title:data.title || 'Untitled', id:`${type}:${data.id}`})
+  }
+  function closeWindow() {
+    setModal(null)
+    setDeskError('')
+  }
+  function updateEditor(data) {
+    if (data) setModal(prev => prev?.id === modal.id ? {...prev, data, title:data.title || prev.title} : prev)
+    explorer.onRefresh()
+  }
+  useEffect(() => {
+    if (!modal?.type || globalSearchOpen || quickView || explorer.createType) return
+    const previous = document.activeElement
+    const root = document.querySelector('.workspace-window')
+    root?.querySelector('[aria-label="Close window"]')?.focus({preventScroll:true})
+    function escape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], :popover-open, .workspace-window [role="dialog"], .br-modal, .feed-key-modal-overlay')) return
+      setModal(null)
+      setDeskError('')
     }
-    const key = d._new ? 'new' : d.id
-    const tabId = `diagram-${key}`
-    setTabs(prev => {
-      const existing = prev.find(t => t.id === tabId)
-      if (existing) {
-        return prev.map(t => t.id === tabId ? { ...t, data: d, title: d.title || 'Untitled Diagram' } : t)
-      }
-      return [...prev, { id: tabId, type: 'diagram', title: d.title || 'Untitled Diagram', closable: true, data: d }]
-    })
-    setActiveTabId(tabId)
-  }, [setTabs, setActiveTabId])
-
-  const openTableTab = useCallback(async (table) => {
-    let t = table
-    if (!t._new && t.id && (t.columns == null || t.title == null)) {
-      try {
-        const res = await fetch(`/api/tables/${t.id}`)
-        if (res.ok) t = await res.json()
-      } catch { /* use summary */ }
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('keydown', escape)
+      previous?.focus({preventScroll:true})
     }
-    const key = t._new ? 'new' : t.id
-    const tabId = `table-${key}`
-    setTabs(prev => {
-      const existing = prev.find(x => x.id === tabId)
-      if (existing) {
-        return prev.map(x => x.id === tabId ? { ...x, data: t, title: t.title || 'Untitled Table' } : x)
-      }
-      return [...prev, { id: tabId, type: 'table', title: t.title || 'Untitled Table', closable: true, data: t }]
-    })
-    setActiveTabId(tabId)
-  }, [setTabs, setActiveTabId])
-
-  const openScriptTab = useCallback((script) => {
-    const key = script._new ? `new-${script._key || 'default'}` : script.id
-    const tabId = `script-${key}`
-    setTabs(prev => {
-      const existing = prev.find(t => t.id === tabId)
-      if (existing) {
-        return prev.map(t => t.id === tabId ? { ...t, data: script, title: script.title || 'Untitled Script' } : t)
-      }
-      return [...prev, { id: tabId, type: 'script', title: script.title || 'Untitled Script', closable: true, data: script }]
-    })
-    setActiveTabId(tabId)
-  }, [setTabs, setActiveTabId])
-
+  }, [modal?.type, globalSearchOpen, quickView, explorer.createType, setModal, setDeskError])
   const handleSearchResult = useCallback(async (result) => {
     const { content_type, item_id, document_path, url, universe_id: resultUid } = result
     if (resultUid && resultUid !== currentUniverseId && universes.some(u => u.id === resultUid)) {
@@ -1982,55 +1869,8 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
     }
     const local = items.find(i => i.type === content_type && String(i.id) === String(document_path || item_id))
     if (local) return onOpen(local)
-    switch (content_type) {
-      case 'markdown': {
-        try {
-          const res = await fetch(`/api/markdowns/${item_id}`)
-          if (res.ok) openMarkdownTab(await res.json())
-        } catch { /* ignore */ }
-        break
-      }
-      case 'script': {
-        try {
-          const res = await fetch(`/api/scripts/${item_id}`)
-          if (res.ok) openScriptTab(await res.json())
-        } catch { /* ignore */ }
-        break
-      }
-      case 'diagram': {
-        openDiagramTab({ id: item_id })
-        break
-      }
-      case 'table': {
-        openTableTab({ id: item_id })
-        break
-      }
-      case 'link': {
-        if (/^https?:\/\//i.test(url)) {
-          window.open(url, '_blank', 'noopener,noreferrer')
-        } else {
-          openLinksCanvasTab()
-        }
-        break
-      }
-      case 'document': {
-        openBrowserTab('archive')
-        try {
-          const params = resultUid ? `?universe_id=${resultUid}` : ''
-          const res = await fetch(`/api/documents${params}`)
-          if (res.ok) {
-            const docs = await res.json()
-            const path = document_path || result.source
-            const doc = docs.find(d => d.path === path || path?.endsWith(d.path))
-            if (doc) setQuickView({ ...doc, type: 'doc' })
-          }
-        } catch { /* ignore */ }
-        break
-      }
-      default:
-        break
-    }
-  }, [currentUniverseId, universes, switchUniverse, items, onOpen, openBrowserTab, openDiagramTab, openLinksCanvasTab, openMarkdownTab, openScriptTab, openTableTab])
+    onOpen({type:content_type,id:document_path || item_id || result.source,url,title:result.title})
+  }, [currentUniverseId, universes, switchUniverse, items, onOpen])
 
   const pendingJump = useRef(jump)
   useEffect(() => {
@@ -2064,26 +1904,8 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
     const id = payload.id != null && payload.id !== '' ? Number(payload.id) : null
     const path = payload.path ? String(payload.path) : ''
 
-    if (kind === 'markdown' && id != null && !Number.isNaN(id)) {
-      try {
-        const res = await fetch(`/api/markdowns/${id}`)
-        if (res.ok) openMarkdownTab(await res.json())
-      } catch { /* ignore */ }
-      return
-    }
-    if (kind === 'script' && id != null && !Number.isNaN(id)) {
-      try {
-        const res = await fetch(`/api/scripts/${id}`)
-        if (res.ok) openScriptTab(await res.json())
-      } catch { /* ignore */ }
-      return
-    }
-    if (kind === 'diagram' && id != null && !Number.isNaN(id)) {
-      openDiagramTab({ id })
-      return
-    }
-    if (kind === 'table' && id != null && !Number.isNaN(id)) {
-      openTableTab({ id })
+    if (['markdown','script','diagram','table'].includes(kind) && Number.isInteger(id)) {
+      setModal({id:`${kind}:${id}`,type:kind,itemId:id,title:'Opening…'})
       return
     }
     if (kind === 'document' && path) {
@@ -2092,7 +1914,7 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
       const endpoint = viewable.includes(ext) ? 'view' : 'download'
       window.open(`/api/documents/${endpoint}?path=${encodeURIComponent(path)}`, '_blank', 'noopener,noreferrer')
     }
-  }, [openDiagramTab, openMarkdownTab, openScriptTab, openTableTab])
+  }, [setModal])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -2104,10 +1926,10 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
       if (url && (params.get('offer') === '1' || params.get('save') === '1')) {
         setPendingLinkOffer({ url, title: params.get('title') || url })
       }
-      openLinksCanvasTab()
+      openOffer()
     })
     clearLinkDeepLinkParams()
-  }, [clearLinkDeepLinkParams, openLinksCanvasTab])
+  }, [clearLinkDeepLinkParams, openOffer])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -2135,7 +1957,7 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
             title: data.link.title || data.link.url,
           })
         }
-        openLinksCanvasTab()
+        openOffer()
         return
       }
 
@@ -2144,12 +1966,12 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
           url: data.link.url,
           title: data.link.title || data.link.url,
         })
-        openLinksCanvasTab()
+        openOffer()
       }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [openLinksCanvasTab])
+  }, [openOffer])
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -2162,62 +1984,16 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const closeTab = useCallback((tabId) => {
-    if (tabId === 'dashboard' || tabId === 'canvas') return
-    setTabs((prevTabs) => {
-      const idx = prevTabs.findIndex((t) => t.id === tabId)
-      if (idx === -1) return prevTabs
-      const nextTabs = prevTabs.filter((t) => t.id !== tabId)
-      setActiveTabId((active) => {
-        if (active !== tabId) return active
-        if (idx > 0) return prevTabs[idx - 1].id
-        if (nextTabs.length > 0) return nextTabs[0].id
-        return 'dashboard'
-      })
-      return nextTabs
-    })
-  }, [setTabs, setActiveTabId])
-
-  const updateTabsOverflow = useCallback(() => {
-    const bar = tabsBarRef.current
-    if (!bar) return
-    const sl = bar.scrollLeft
-    const sw = bar.scrollWidth
-    const cw = bar.clientWidth
-    setTabsOverflow({ left: sl > 2, right: sw - sl - cw > 2 })
-  }, [])
-
-  useEffect(() => {
-    const bar = tabsBarRef.current
-    if (!bar) return
-    const el = bar.querySelector(`[data-tab-id="${activeTabId}"]`)
-    if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
-    requestAnimationFrame(updateTabsOverflow)
-  }, [activeTabId, tabs.length, updateTabsOverflow])
-
-  useEffect(() => {
-    const bar = tabsBarRef.current
-    if (!bar) return
-    bar.addEventListener('scroll', updateTabsOverflow, { passive: true })
-    const ro = new ResizeObserver(updateTabsOverflow)
-    ro.observe(bar)
-    return () => { bar.removeEventListener('scroll', updateTabsOverflow); ro.disconnect() }
-  }, [updateTabsOverflow])
-
-  const scrollTabs = useCallback((dir) => {
-    const bar = tabsBarRef.current
-    if (bar) bar.scrollBy({ left: dir * 150, behavior: 'smooth' })
-  }, [])
-
   const handleCategoryAction = async (action, payload) => {
     if (action === 'add') {
       const name = payload.name || prompt('Category name:')
       if (!name?.trim()) return
-      await fetch(`/api/categories?universe_id=${currentUniverseId || 1}`, {
+      const response = await fetch(`/api/categories?universe_id=${currentUniverseId || 1}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name.trim(), parent_id: payload.parentId }),
       })
+      if (!response.ok) return window.alert('Unable to add category.')
     } else if (action === 'rename') {
       const cat = categories.find(c => c.id === payload.id)
       await fetch(`/api/categories/${payload.id}`, {
@@ -2233,8 +2009,14 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
         body: JSON.stringify({ name: cat?.name || '', emoji: payload.emoji }),
       })
     } else if (action === 'delete') {
-      if (!confirm(`Delete category "${payload.name}" and all its sub-categories?`)) return
-      await fetch(`/api/categories/${payload.id}`, { method: 'DELETE' })
+      if (!confirm(`Remove empty category "${payload.name}"?`)) return
+      const response = await fetch(`/api/categories/${payload.id}?empty_only=true&universe_id=${currentUniverseId}`, { method: 'DELETE' })
+      if (!response.ok) {
+        window.alert(response.status === 409 ? 'Category is not empty.' : 'Could not remove category.')
+        explorer.onRefresh()
+        fetchCategories()
+        return false
+      }
     } else if (action === 'move') {
       await fetch(`/api/categories/${payload.id}/move?direction=${payload.direction}`, { method: 'PUT' })
     } else if (action === 'move-to-root') {
@@ -2278,9 +2060,6 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
   }, [])
 
 
-  const onBrowse = type => type === 'link' ? openLinksCanvasTab() :
-    openBrowserTab(type === 'document' ? 'archive' : type === 'categories' ? type : `${type}s`)
-  const [refreshKeys, setRefreshKeys] = useState({})
   const pendingItems = useRef(new Set())
   async function changeItem(item, remove) {
     const key = itemKey(item)
@@ -2303,9 +2082,7 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
       if (remove) {
         forget(item)
         setQuickView(prev => prev?.type === 'doc' && item.type === 'document' && prev.path === item.id ? null : prev)
-        const refresh = {markdown:setMarkdownRefreshKey, script:setScriptRefreshKey, table:setTableRefreshKey, diagram:setDiagramRefreshKey}[item.type]
-        if (refresh) refresh(n => n + 1)
-        else setRefreshKeys(prev => ({...prev, [item.type]:(prev[item.type] || 0) + 1}))
+        explorer.onRefresh()
       } else explorer.onRefresh()
     } catch {
       setDeskError(`Could not ${remove ? 'delete' : 'update pin for'} “${name}”. Refresh and try again.`)
@@ -2316,15 +2093,15 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
   const onPin = item => changeItem(item, false)
   const onDelete = item => changeItem(item, true)
   const pinned = items.filter(item => item.pinned)
-  const explorerProps = {...explorer, categories, onBrowse, onPin, onDelete}
-  const goHome = () => switchToTab('dashboard')
+  const explorerProps = {...explorer, categories, onPin, onDelete, onCategoryAction:handleCategoryAction}
+  function show(view) { closeWindow(); setView(view) }
   const starred = active && favorites.includes(itemKey(active))
   const commands = [
-    {label:'Go to Dashboard', run:goHome},
-    {label:'Go to Canvas', run:() => switchToTab('canvas')},
+    {label:'Go to Dashboard', run:() => show('dashboard')},
+    {label:'Go to Explorer', run:() => show('canvas')},
     ...['markdown','document','link','table','diagram','script'].map(type => ({label:`New ${type}`, run:() => onCreate(type)})),
     ...universes.map(u => ({label:`Switch Universe: ${u.name}`, run:() => switchUniverse(u.id)})),
-    {label:'Manage categories', run:() => onBrowse('categories')},
+    {label:'Manage categories', run:() => setModal({type:'categories', title:'Categories'})},
     ...(active ? [{label:starred ? 'Remove from favorites' : 'Add to favorites', run:() => onFavorite(active)}] : []),
   ]
   const path = []
@@ -2333,29 +2110,26 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
     path.unshift(parent)
     parent = categories.find(c => c.id === parent.parent_id)
   }
-  const saveTable = useCallback(() => setTableRefreshKey(k => k + 1), [])
-  const saveScript = useCallback(created => {
-    setScriptRefreshKey(k => k + 1)
-    if (created) setTabs(prev => prev.map(t => t.id === activeTabId ? {
-      ...t, data:{...created, universeId:currentUniverseId}, title:created.title || 'Untitled Script',
-    } : t))
-  }, [activeTabId, currentUniverseId, setTabs])
 
   return (
     <WorkspaceLinksProvider universeId={currentUniverseId} items={items} active={active} onOpen={onOpen}>
     <div className="app">
-      <header className="header">
+      <header className="header" inert={!!modal}>
         <div className="header-ribbon header-ribbon-universes">
           <div className="header-brand">
             <AstroLogo className="header-logo" />
           </div>
-          <div className="universe-ribbon" role="tablist" aria-label="Universes">
+          <div role="group" aria-label="Workspace" className="view-switch">
+            <button aria-pressed={view==='dashboard'} onClick={()=>show('dashboard')}>Dashboard</button>
+            <button aria-pressed={view==='canvas'} onClick={()=>show('canvas')}>Explorer</button>
+          </div>
+          <div className="universe-ribbon" role="group" aria-label="Universes">
             {universes.map((u) => (
               <button
                 key={u.id}
                 type="button"
-                role="tab"
-                aria-selected={u.id === currentUniverseId}
+
+                aria-pressed={u.id === currentUniverseId}
                 className={`universe-tab ${u.id === currentUniverseId ? 'active' : ''}`}
                 onClick={() => switchUniverse(u.id)}
                 title={u.name}
@@ -2380,8 +2154,8 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
             <GlobalSearchTrigger onClick={() => setGlobalSearchOpen(true)} />
             <button
               type="button"
-              className={`header-agent-tasks-btn ${activeTab?.type === 'python-tasks' ? 'active' : ''}`}
-              onClick={openPythonTasksTab}
+              className={`header-agent-tasks-btn ${modal?.type === 'python-tasks' ? 'active' : ''}`}
+              onClick={() => setModal({type:'python-tasks',title:'Python Tasks'})}
               title="Open Python Tasks"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -2392,8 +2166,8 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
             </button>
             <button
               type="button"
-              className={`header-agent-tasks-btn ${activeTab?.type === 'agent-tasks' ? 'active' : ''}`}
-              onClick={openAgentTasksTab}
+              className={`header-agent-tasks-btn ${modal?.type === 'agent-tasks' ? 'active' : ''}`}
+              onClick={() => setModal({type:'agent-tasks',title:'Agent Tasks'})}
               title="Open Agent Tasks"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -2406,8 +2180,8 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
             </button>
             <button
               type="button"
-              className={`header-agent-tasks-btn ${activeTab?.type === 'agent-skills' ? 'active' : ''}`}
-              onClick={openAgentSkillsTab}
+              className={`header-agent-tasks-btn ${modal?.type === 'agent-skills' ? 'active' : ''}`}
+              onClick={() => setModal({type:'agent-skills',title:'Agent Skills'})}
               title="Open Agent Skills Registry"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -2417,12 +2191,6 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
               </svg>
               <span>Agent Skills</span>
             </button>
-            {activeTab?.type === 'markdown' && (
-              <div className="markdown-mode-toggle">
-                <button className={`markdown-mode-btn ${markdownViewMode === 'edit' ? 'active' : ''}`} onClick={() => setMarkdownViewMode('edit')}>Edit</button>
-                <button className={`markdown-mode-btn ${markdownViewMode === 'preview' ? 'active' : ''}`} onClick={() => setMarkdownViewMode('preview')}>Preview</button>
-              </div>
-            )}
             <div className="desk-tools">
           {updateAvailable && (
             <button className="rail-tab rail-tab-update" onClick={() => setShowUpdateModal(true)} title="Update available">
@@ -2450,12 +2218,6 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
             <span className="rail-tab-label">Settings</span>
           </button>
             </div>
-            <a href="/mobile" className="mobile-link" title="Switch to mobile view">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-                <line x1="12" y1="18" x2="12.01" y2="18" />
-              </svg>
-            </a>
           </div>
         </div>
         {pinned.length > 0 && <div className="header-ribbon header-ribbon-pinned">
@@ -2466,68 +2228,29 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
         </div>}
       </header>
 
-      <div className="app-body">
-        <ChatBackground
-          hideLogo={
-            activeTab?.type === 'links-canvas'
-            || (BROWSER_TAB_TYPES.has(activeTab?.type) && activeTab?.type !== 'browser-categories')
-          }
-        />
-        <UniverseExplorer {...explorerProps} panel={panel} setPanel={setPanel} />
-        <div className="main-panel">
-          <div className="workspace-tabs-bar">
-            {tabsOverflow.left && (
-              <button className="workspace-tabs-arrow left" onClick={() => scrollTabs(-1)}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
-              </button>
-            )}
-            <div
-              className="workspace-tabs"
-              ref={tabsBarRef}
-              onWheel={(e) => { if (tabsBarRef.current) tabsBarRef.current.scrollLeft += e.deltaY }}
-            >
-              {tabs.map(tab => (
-                <button
-                  key={tab.id}
-                  className={`workspace-tab ${tab.id === 'dashboard' ? 'workspace-tab-home' : ''} ${tab.id === activeTabId ? 'active' : ''}`}
-                  onClick={() => switchToTab(tab.id)}
-                  onDoubleClick={() => keep(tab.id)}
-                  data-preview={tab.preview || undefined}
-                  data-tab-id={tab.id}
-                >
-                  <span className="workspace-tab-title">{tab.title}</span>
-                  {tab.closable && (
-                    <span
-                      className="workspace-tab-close"
-                      onClick={(e) => { e.stopPropagation(); closeTab(tab.id) }}
-                    >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                      </svg>
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-            {tabsOverflow.right && (
-              <button className="workspace-tabs-arrow right" onClick={() => scrollTabs(1)}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </button>
-            )}
+      <div className="app-body" ref={container} onScrollCapture={recordScroll}>
+        <ChatBackground />
+        <div className="main-panel" inert={!!modal}>
+          <div className="chat-container">
+            {view === 'canvas' ? <UniverseCanvas {...explorerProps} /> :
+              <Dashboard universeId={currentUniverseId} categories={categories} onOpenMarkdown={data=>openEditor('markdown',data)} />}
           </div>
-
-          {deskError && <div className="desk-bar" role="alert">{deskError}
-            <button onClick={() => { setDeskError(''); explorer.onRefresh() }}>Retry</button>
-            <button onClick={() => setDeskError('')}>Dismiss</button></div>}
+        </div>
+        {explorer.createType && <NewItem {...explorerProps} />}
+        {modal && <div className="window-shade">
+          <section className="workspace-window main-panel" role="dialog" aria-modal="true" aria-label={modal.title}>
+            <div className="desk-bar">
+              <strong>{modal.title}</strong>
+            {modal?.type === 'markdown' && (
+              <div className="markdown-mode-toggle">
+                <button className={`markdown-mode-btn ${markdownViewMode === 'edit' ? 'active' : ''}`} onClick={() => setMarkdownViewMode('edit')}>Edit</button>
+                <button className={`markdown-mode-btn ${markdownViewMode === 'preview' ? 'active' : ''}`} onClick={() => setMarkdownViewMode('preview')}>Preview</button>
+              </div>
+            )}
+              <button aria-label="Close window" onClick={closeWindow}>✕</button>
+            </div>
           {active && <nav className="desk-bar" aria-label="Item actions">
-            <button onClick={goHome}>{universes.find(u => u.id === currentUniverseId)?.name}</button>
-            {path.map(c => <button key={c.id} onClick={() => explorer.onCategory(c.id)}> / {c.name}</button>)}
-            <strong>{active.title || 'Untitled'}</strong>
-            {activeTab.preview && <button onClick={() => keep(activeTabId)}>Keep open</button>}
+            <span>{path.map(c=>c.name).join(' / ')}</span>
             <button onClick={() => onFavorite(active)} aria-label="Favorite" aria-pressed={!!starred}>{starred ? '★' : '☆'}</button>
             <RelatedLinks />
             <button onClick={() => setGlobalSearchOpen(true)}>Search</button>
@@ -2535,63 +2258,11 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
               <button onClick={() => onPin(active)}>{active.pinned ? 'Unpin from header' : 'Pin to header'}</button>
               <button className="item-delete" onClick={() => onDelete(active)}>Delete {active.type}</button>
               <button onClick={() => onCreate(active.type)}>New {active.type}</button>
-              <button onClick={() => onBrowse(active.type)}>Browse {active.type}s</button>
-              <button onClick={() => closeTab(activeTabId)}>Close tab</button>
             </div></details>
           </nav>}
-          <div className="chat-container" ref={container} onScrollCapture={recordScroll}
-            onInputCapture={() => keep(activeTabId)} onPointerDownCapture={() => keep(activeTabId)}>
-          {activeTab?.itemId && !activeTab.data && !deskError && <div role="status">Opening…</div>}
-          {tabs.filter(t => BROWSER_TAB_TYPES.has(t.type)).map(tab => (
-            <div
-              key={tab.id}
-              className={`workspace-browser-panel ${tab.id !== activeTabId ? 'workspace-browser-panel-hidden' : ''}`}
-              aria-hidden={tab.id !== activeTabId}
-            >
-              {tab.type === 'browser-markdowns' && (
-                <MarkdownsPanel
-                  categories={categories}
-                  universeId={currentUniverseId}
-                  universes={universes}
-                  onEditMarkdown={(m) => openMarkdownTab(m._new ? { ...m, _key: 'new' } : m)}
-                  refreshKey={markdownRefreshKey}
-                />
-              )}
-              {tab.type === 'browser-archive' && (
-                <ArchivePanel refreshKey={refreshKeys.document}
-                  categories={categories}
-                  universeId={currentUniverseId}
-                  universes={universes}
-                />
-              )}
-              {tab.type === 'browser-diagrams' && (
-                <DiagramsPanel
-                  categories={categories}
-                  universeId={currentUniverseId}
-                  universes={universes}
-                  onEditDiagram={(d) => openDiagramTab(d._new ? { ...d, _key: 'new' } : d)}
-                  refreshKey={diagramRefreshKey}
-                />
-              )}
-              {tab.type === 'browser-tables' && (
-                <TablesPanel
-                  categories={categories}
-                  universeId={currentUniverseId}
-                  universes={universes}
-                  onEditTable={(t) => openTableTab(t._new ? { ...t, _key: 'new' } : t)}
-                  refreshKey={tableRefreshKey}
-                />
-              )}
-              {tab.type === 'browser-scripts' && (
-                <ScriptsPanel
-                  categories={categories}
-                  universeId={currentUniverseId}
-                  universes={universes}
-                  onEditScript={(s) => openScriptTab(s._new ? { ...s, _key: s._key || 'new' } : s)}
-                  refreshKey={scriptRefreshKey}
-                />
-              )}
-              {tab.type === 'browser-categories' && (
+          <div className="chat-container">
+            {modal.itemId && !modal.data && !deskError && <div role="status">Opening…</div>}
+            {modal.type === 'categories' && <div className="workspace-browser-panel">
                 <div className="markdowns-panel workspace-browser-inner categories-panel">
                   <div className="markdowns-header">
                     <span className="markdowns-header-title">Categories</span>
@@ -2609,87 +2280,38 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
                     onMoveToParent={(id, parentId) => handleCategoryAction('move-to-parent', { id, parentId })}
                   />
                 </div>
-              )}
-            </div>
-          ))}
-          {tabs.filter(t => t.type === 'markdown' && t.data).map(tab => (
-            <div
-              key={tab.id}
-              className={`workspace-markdown-panel ${tab.id !== activeTabId ? 'workspace-markdown-panel-hidden' : ''}`}
-              aria-hidden={tab.id !== activeTabId}
-            >
-              <MarkdownEditorView
-                markdown={tab.data}
-                categories={categories}
-                viewMode={markdownViewMode}
-                onClose={() => closeTab(tab.id)}
-                onSaved={(created, closed) => {
-                  setMarkdownRefreshKey(k => k + 1)
-                  if (created && !closed) {
-                    setTabs(prev => prev.map(t => t.id === tab.id
-                      ? { ...t, data: created, title: created.title || 'Untitled' }
-                      : t
-                    ))
-                  }
-                  if (closed) closeTab(tab.id)
-                }}
-              />
-            </div>
-          ))}
-          {activeTab?.type === 'canvas' ? (
-            <UniverseCanvas key={currentUniverseId} {...explorerProps} />
-          ) : activeTab?.type === 'dashboard' ? (
-            <Dashboard
-              key={currentUniverseId ?? 'none'}
-              universeId={currentUniverseId}
-              categories={categories}
-              onOpenMarkdown={openMarkdownTab}
-            />
-          ) : activeTab?.type === 'diagram' && activeTab.data ? (
-            <DiagramEditorView
-              key={activeTab.id}
-              diagram={activeTab.data}
-              categories={categories}
-              onClose={() => closeTab(activeTab.id)}
-              onSaved={(saved, closed) => {
-                setDiagramRefreshKey(k => k + 1)
-                if (saved && !closed) {
-                  setTabs(prev => prev.map(t => t.id === activeTab.id
-                    ? { ...t, data: saved, title: saved.title || 'Untitled Diagram' }
-                    : t
-                  ))
-                }
-                if (closed) closeTab(activeTab.id)
-              }}
-            />
-          ) : activeTab?.type === 'table' && activeTab.data ? (
+            </div>}
+            {modal.type === 'markdown' && modal.data ? (
+              <div className="workspace-markdown-panel" key={modal.id}>
+                <MarkdownEditorView markdown={modal.data} categories={categories} viewMode={markdownViewMode}
+                  onClose={closeWindow} onSaved={(data,closed)=>closed ? closeWindow() : updateEditor(data)} />
+              </div>
+            ) : modal.type === 'diagram' && modal.data ? (
+              <DiagramEditorView key={modal.id} diagram={modal.data} categories={categories}
+                onClose={closeWindow} onSaved={(data,closed)=>closed ? closeWindow() : updateEditor(data)} />
+          ) : modal?.type === 'table' && modal.data ? (
             <TableEditorView
-              key={activeTab.id}
-              table={activeTab.data}
+              key={modal.id}
+              table={modal.data}
               categories={categories}
-              onSaved={saveTable}
+              onSaved={explorer.onRefresh}
             />
-          ) : activeTab?.type === 'script' && activeTab.data ? (
+          ) : modal?.type === 'script' && modal.data ? (
             <ScriptEditorView
-              key={activeTab.id}
-              script={activeTab.data}
+              key={modal.id}
+              script={modal.data}
               categories={categories}
-              onSaved={saveScript}
+              onSaved={updateEditor}
             />
-          ) : activeTab?.type === 'agent-tasks' ? (
+          ) : modal?.type === 'agent-tasks' ? (
             <AgentTasksPanel universeId={currentUniverseId} />
-          ) : activeTab?.type === 'python-tasks' ? (
-            <PythonTasksPanel universeId={currentUniverseId} onEditScript={openScriptTab} />
-          ) : activeTab?.type === 'agent-skills' ? (
+          ) : modal?.type === 'python-tasks' ? (
+            <PythonTasksPanel universeId={currentUniverseId} onEditScript={data=>openEditor('script',data)} />
+          ) : modal?.type === 'agent-skills' ? (
             <AgentSkillsPanel />
           ) : null}
-          {tabs.filter(t => t.type === 'links-canvas').map(tab => (
-            <div
-              key={tab.id}
-              className={`workspace-links-canvas-panel ${tab.id !== activeTabId ? 'workspace-links-canvas-panel-hidden' : ''}`}
-              aria-hidden={tab.id !== activeTabId}
-            >
-              <LinksCanvasTab refreshKey={refreshKeys.link}
+          {modal.type === 'offer' && <div className="workspace-links-canvas-panel">
+              <LinkOffer
                 universeId={currentUniverseId}
                 universes={universes}
                 categories={categories}
@@ -2698,9 +2320,13 @@ function Workbench({currentUniverseId, universes, switchUniverse: navigate, fetc
                 onCategoriesChange={fetchCategories}
               />
             </div>
-          ))}
-        </div>
-        </div>
+          }
+          </div>
+          </section>
+        </div>}
+          {deskError && <div className="desk-bar" role="alert">{deskError}
+            <button onClick={() => { setDeskError(''); explorer.onRefresh() }}>Retry</button>
+            <button onClick={() => setDeskError('')}>Dismiss</button></div>}
       </div>
       {quickView && <QuickView item={quickView} onClose={() => setQuickView(null)} />}
       {showUpdateModal && (

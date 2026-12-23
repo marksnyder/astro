@@ -18,6 +18,17 @@ class ExplorerTest(unittest.TestCase):
         self.addCleanup(storage.stop)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
+    def test_only_empty_categories_can_be_removed_from_explorer(self):
+        root = db.create_category('Root', universe_id=1)
+        child = db.create_category('Child', parent_id=root.id, universe_id=1)
+        def remove(cat, uid=1):
+            return self.client.delete(f'/api/categories/{cat.id}?empty_only=true&universe_id={uid}').status_code
+        self.assertEqual(remove(root), 409)
+        self.assertEqual(remove(child, 2), 404)
+        self.assertEqual(remove(child), 200)
+        db.create_markdown('Keep', 'text', category_id=root.id, universe_id=1)
+        self.assertEqual(remove(root), 409)
+
 
     def test_delete_rechecks_universe_and_kind(self):
         note = db.create_markdown('Keep', 'text', universe_id=1)

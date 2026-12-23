@@ -31,16 +31,16 @@ async function mount(t, canvas = false, tree = false) {
     resolveDir: new URL('.', import.meta.url).pathname, loader: 'jsx', contents: `
     import {createRoot} from 'react-dom/client'
     import {useState} from 'react'
-    import {UniverseExplorer, UniverseCanvas} from './UniverseExplorer'
+    import {NewItem, UniverseCanvas} from './UniverseExplorer'
     window.events = []
     function Fixture() {
       const [type, create] = useState(null)
-      const [category, select] = useState(null)
+      const category = 2
       if (${canvas}) return <UniverseCanvas universeId={7} items={${tree} ? Array.from({length:18},(_,id)=>({type:'markdown',id,title:'Note '+id,category_id:id===17?2:1})) : []}
-        categories={${tree} ? [{id:1,name:'Root'},{id:2,name:'Sub',parent_id:1}] : []} favorites={[]} recent={[]} onRefresh={()=>events.push("refresh")} onOpen={item=>events.push(item.title)} />
-      return <UniverseExplorer items={['markdown','script','document','diagram','table','link'].map(type => ({type,id:1,title:type+' title',category_id:2}))}
+        categories={${tree} ? [{id:1,name:'Root'},{id:2,name:'Sub',parent_id:1},{id:3,name:'Empty',parent_id:1}] : []} favorites={[]} recent={[]} onRefresh={()=>events.push("refresh")} onOpen={item=>events.push(item.title)} />
+      return !type ? <button onClick={()=>create("markdown")}>+ New</button> : <NewItem onTypeChange={create} items={['markdown','script','document','diagram','table','link'].map(type => ({type,id:1,title:type+' title',category_id:2}))}
         categories={[{name:'Parent',id:1},{name:'Child',id:2,parent_id:1}]} universeId={7}
-        createType={type} onCreate={create} categoryId={category} onCategory={select}
+        createType={type} onCreate={create} categoryId={category}
         favorites={[]} onFavorite={item => events.push(item.type)} onRefresh={() => events.push('refresh')}
         onBrowse={type => events.push(type)} onOpen={(item, preview=false) => events.push([item.type,item.id,preview])} />
     }
@@ -64,8 +64,11 @@ test('quick add uses the Canvas category and nested destination without dragging
   const {page,card} = await readingTree(t)
   const box = await card.boundingBox()
   assert.equal(await page.getByLabel('Add item to Favorites').count(),0)
+  assert.equal(await card.locator('.category-actions').evaluate(el=>getComputedStyle(el).opacity),'0')
+  await card.hover()
+  assert.equal(await card.locator('.category-actions').evaluate(el=>getComputedStyle(el).opacity),'1')
   await card.getByLabel('Add item to Root').click()
-  const dialog = page.getByRole('dialog')
+  const dialog = page.locator('dialog.ue-modal')
   assert.equal(await dialog.getByLabel('Category').inputValue(),'1')
   assert.equal(await dialog.getByLabel('Item type').locator('option').count(),6)
   await dialog.getByLabel('Item type').selectOption('link')
@@ -94,7 +97,7 @@ test('stable hover, click details, filter, drill down and dismiss', {skip:!chrom
   await page.waitForTimeout(420)
   assert.deepEqual(await card.boundingBox(),box)
   await card.locator('.city-district-landmark').click()
-  const pane = page.getByRole('complementary',{name:'Container details'})
+  const pane = page.getByRole('dialog',{name:'Container details'})
   await pane.getByRole('heading',{name:'Root'}).waitFor()
   await pane.getByRole('searchbox').fill('Note 15')
   assert.equal(await pane.locator('.city-tower').count(),1)
@@ -127,25 +130,28 @@ test('container modes and resizing leave the overview zoom alone', {skip:!chromi
   assert.equal(await world.evaluate(el=>el.style.transform),transform)
 })
 
-test('pin keeps a container enlarged until unpinned', {skip:!chromium}, async t => {
+test('Explorer omits canned cards, supports empty branches and shows type icons', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
-  const width = (await card.boundingBox()).width
-  await card.getByRole('button',{name:'Pin container Root'}).click()
-  await page.mouse.move(1,1)
-  await page.keyboard.press('Escape')
-  assert.ok((await card.boundingBox()).width > width)
-  await card.getByRole('button',{name:'Unpin container Root'}).click()
-  assert.ok(Math.abs((await card.boundingBox()).width-width)<1)
+  assert.equal(await page.getByText('Favorites',{exact:true}).count(),0)
+  await page.getByLabel('Add root category').waitFor()
+  assert.equal(await card.locator('.city-tower-meta,.canvas-focus-pin').count(),0)
+  await card.getByRole('img',{name:'Markdown'}).first().waitFor()
+  await card.getByLabel('Empty',{exact:true}).click()
+  const dialog = page.getByRole('dialog',{name:'Container details'})
+  await dialog.getByLabel('Add subcategory to Empty').waitFor()
+  await dialog.getByLabel('Remove Empty').waitFor()
+  const box = await dialog.boundingBox()
+  assert.equal(box.width,1024)
+  assert.equal(box.height,576)
 })
-
 test('drag from empty header space tracks the pointer before release at different scales', {skip:!chromium}, async t => {
-  const page = await mount(t,true)
+  const page = await mount(t,true,true)
   await page.getByText('+ Widget').click({trial:true})
   const header = page.locator('.city-district-header').first()
   for (const zoom of ['Zoom out','Zoom in','Zoom in']) {
     await page.getByLabel(zoom).click()
     const {x,y,width} = await header.boundingBox()
-    const start = x + width - 12
+    const start = x + width / 2
     await page.mouse.move(start,y+10)
     await page.mouse.down()
     await page.mouse.move(start+50,y+35)
@@ -159,7 +165,7 @@ test('drag from empty header space tracks the pointer before release at differen
 })
 
 test('auto-arrange clears local drag overrides when server layout is reset', {skip:!chromium}, async t => {
-  const page = await mount(t,true)
+  const page = await mount(t,true,true)
   const handle = page.locator('.city-district-landmark').first()
   await page.getByText('+ Widget').waitFor()
   await page.waitForFunction(() => !document.querySelector('.canvas-tools button').disabled)
@@ -198,43 +204,12 @@ test('create, edit and delete a custom Markdown card', {skip:!chromium}, async t
   await page.locator('.canvas-note').waitFor({state:'detached'})
 })
 
-test('hide and restore activity widgets without losing the controls on an empty canvas', {skip:!chromium}, async t => {
-  const page = await mount(t, true)
-  await page.getByRole('button',{name:'Widgets',exact:true}).click()
-  const box = page.getByRole('checkbox',{name:'Favorites'})
-  await box.click()
-  await page.locator('.city-empty').waitFor()
-  assert.equal(await box.isChecked(),false)
-  await box.click()
-  await page.locator('.city-district-landmark').waitFor()
-})
-
-test('filter by type, collapse folders, preview then pin and browse manager', {skip: !chromium}, async t => {
-  const page = await mount(t)
-  const filter = page.getByLabel('Filter by type')
-  await filter.selectOption('script')
-  assert.equal(await page.getByText('markdown title').count(), 0)
-  const child = page.getByText(/Child/)
-  await child.click()
-  const script = page.getByText('script title')
-  assert.equal(await script.isVisible(), false)
-  await child.click()
-  await script.dblclick()
-  await page.getByLabel('Add script title to favorites').click()
-  await page.getByText('Browse Scripts').click()
-  await page.getByLabel('Collapse Explorer').click()
-  assert.equal(await script.isVisible(), false)
-  await page.getByLabel('Expand Explorer').click()
-  assert.deepEqual(await page.evaluate(() => window.events), [['script',1,true],['script',1,false],'script','script'])
-})
-
 test('category failure after upload reports partial success without inviting duplicate uploads', {skip: !chromium}, async t => {
   const page = await mount(t)
   await page.route('**/api/documents/upload*', route => route.fulfill({json:{path:'txt/a.txt',name:'a.txt'}}))
   await page.route('**/api/documents/category*', route => route.fulfill({status:400,json:{detail:'Bad category'}}))
-  await page.getByText(/Child/).click()
   await page.getByText('+ New').click()
-  await page.getByRole('button',{name:'Document',exact:true}).click()
+  await page.getByLabel('Item type').selectOption('document')
   const modal = page.getByRole('dialog')
   await modal.getByLabel('File').setInputFiles({name:'a.txt',mimeType:'text/plain',buffer:Buffer.from('hello')})
   await modal.getByText('Create').click()
@@ -252,11 +227,10 @@ test('one New menu creates all six types in the selected category, refreshes and
     requests.push([req.method(), req.url().replace('http://fixture', ''), upload ? req.postData() : req.postDataJSON()])
     return route.fulfill({ json: upload ? { name:'file.txt',path:'txt/file 1.txt' } : {id:4,title:'Name'} })
   })
-  await page.getByText(/Child/).click()
   for (const label of ['Markdown','Diagram','Script','Table','Link','Document']) {
     const type = label.toLowerCase()
     await page.getByRole('button',{name:'+ New',exact:true}).click()
-    await page.getByRole('button',{name:label,exact:true}).click()
+    await page.getByLabel('Item type').selectOption(type)
     const modal = page.getByRole('dialog')
     assert.equal(await modal.getByLabel('Category').inputValue(),'2')
     if (type === 'document') {

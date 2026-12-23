@@ -1,25 +1,22 @@
 import { useCallback, useEffect, useRef, useState, useLayoutEffect } from 'react'
-import { editors, itemKey, loadWorkspace, openTab, restore, snapshot } from './workspace'
+import { editors, itemKey, loadWorkspace } from './workspace'
 
-export default function useDesk(uid, home, setQuickView, initialView) {
+export default function useDesk(uid, setQuickView, initialView) {
   const [saved] = useState(() => loadWorkspace(uid))
-  const [tabs, setTabs] = useState([home, { id:'canvas', type:'canvas', title:'Canvas', closable:false }])
-  const [activeTabId, setActiveTabId] = useState(initialView ?? home.id)
+  const [view, setView] = useState(initialView ?? (saved.active === 'canvas' ? 'canvas' : 'dashboard'))
+  const [modal, setModal] = useState(null)
   const [items, setItems] = useState([])
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const [favorites, setFavorites] = useState(Array.isArray(saved.favorites) ? saved.favorites : [])
-  const [recent, setRecent] = useState(Array.isArray(saved.recent) ? saved.recent : [])
   const [categoryId, onCategory] = useState(saved.categoryId ?? null)
   const [createType, onCreate] = useState(null)
   const [markdownViewMode, setMarkdownViewMode] = useState(saved.mode === 'preview' ? 'preview' : 'edit')
   const [revision, refresh] = useState(0)
   const onRefresh = useCallback(() => refresh(n => n + 1), [])
-  const first = useRef(true)
   const container = useRef(null)
   const scroll = useRef(saved.scroll || {})
-  const activeTab = tabs.find(t => t.id === activeTabId)
-  const active = items.find(i => i.type === activeTab?.type && i.id === (activeTab.data?.id ?? activeTab.itemId)) ?? null
+  const active = items.find(i => i.type === modal?.type && i.id === (modal.data?.id ?? modal.itemId)) ?? null
 
   useEffect(() => {
     let timer
@@ -44,41 +41,28 @@ export default function useDesk(uid, home, setQuickView, initialView) {
         if (controller.signal.aborted) return
         setItems(list)
         setError('')
-        if (first.current) {
-          first.current = false
-          const restored = restore(saved, list, initialView)
-          setTabs(prev => [...prev, ...restored.tabs.filter(t => !prev.some(x => x.id === t.id))])
-          setActiveTabId(old => old === (initialView ?? home.id) ? restored.active : old)
-          setReady(true)
-        }
+        setReady(true)
       }).catch(() => { if (!controller.signal.aborted) setError('Could not load Explorer.') })
     return () => controller.abort()
-  }, [uid, revision, saved, home, initialView])
+  }, [uid, revision])
 
   useEffect(() => {
     if (!ready) return
     const persist = () => {
       try {
         localStorage.setItem(`astro:desk:${uid}`, JSON.stringify({
-          ...snapshot(tabs, activeTabId), favorites, recent, categoryId, mode: markdownViewMode, scroll: scroll.current,
+          active:view, favorites, categoryId, mode: markdownViewMode, scroll: scroll.current,
         }))
       } catch { /* storage may be disabled */ }
     }
     persist()
     window.addEventListener('pagehide', persist)
     return () => { window.removeEventListener('pagehide', persist); persist() }
-  }, [uid, ready, tabs, activeTabId, favorites, recent, categoryId, markdownViewMode])
+  }, [uid, ready, view, favorites, categoryId, markdownViewMode])
 
-  const remember = useCallback(key => {
-    setRecent(prev => [key, ...prev.filter(k => k !== key)].slice(0, 24))
-  }, [])
   const currentKey = active && itemKey(active)
-  useEffect(() => {
-    if (currentKey) remember(currentKey)
-  }, [currentKey, remember])
-
   const scrollers = '.markdown-preview, .cm-scroller, .markdown-inline-body, .dashboard-column, textarea, .table-scroll, .table-grid-wrap'
-  const scrollKey = currentKey || activeTabId
+  const scrollKey = currentKey || view
   useLayoutEffect(() => {
     const root = container.current
     const offsets = scroll.current[scrollKey]
@@ -96,7 +80,7 @@ export default function useDesk(uid, home, setQuickView, initialView) {
     }
     frame = requestAnimationFrame(apply)
     return () => cancelAnimationFrame(frame)
-  }, [scrollKey, activeTab?.data?.id, markdownViewMode, ready])
+  }, [scrollKey, modal?.data?.id, markdownViewMode, ready])
   function recordScroll({target}) {
     if (!target.offsetHeight) return
     const name = scrollers.split(', ').find(s => target.matches(s))
@@ -105,37 +89,32 @@ export default function useDesk(uid, home, setQuickView, initialView) {
 
   // Hydrate only the visible editor; a late response cannot change selection.
   useEffect(() => {
-    if (!activeTab?.itemId || activeTab.data) return
+    if (!modal?.itemId || modal.data) return
     const controller = new AbortController()
-    const {type, itemId, id} = activeTab
+    const {type, itemId} = modal
     fetch(`/api/${type}s/${itemId}`, {signal:controller.signal})
       .then(r => r.ok ? r.json() : Promise.reject())
       .then(data => {
         if (controller.signal.aborted) return
         if (data.universe_id != null && data.universe_id !== uid) throw Error()
-        setTabs(prev => prev.map(t => t.id === id ? {...t, data, title:data.title || t.title} : t))
+        setModal(prev => prev === modal ? {...prev, data, title:data.title || prev.title} : prev)
       }).catch(() => { if (!controller.signal.aborted) setError('Could not open this item.') })
     return () => controller.abort()
-  }, [activeTab, revision, uid])
+  }, [modal, revision, uid])
 
-  function onOpen(item, preview = false) {
+  function onOpen(item) {
     if (!item) return
     if (item.type === 'link') {
       if (/^https?:\/\//i.test(item.url)) window.open(item.url, '_blank', 'noopener,noreferrer')
       else { setError('Only HTTP and HTTPS links can be opened.'); return }
-      remember(itemKey(item))
     } else if (item.type === 'document') {
-      remember(itemKey(item))
       fetch(`/api/documents?universe_id=${uid}`).then(r => r.json()).then(docs => {
         const doc = docs.find(d => d.path === (item.path || item.id))
         if (!doc) throw Error()
         setQuickView({...doc, type:'doc'})
       }).catch(() => setError('Could not open document.'))
     } else if (editors.includes(item.type)) {
-      const id = tabs.find(t => t.type === item.type && t.data?.id === item.id)?.id ?? `${item.type}-${item.id}`
-      const tab = {id, type:item.type, itemId:item.id, title:item.title || 'Untitled', closable:true}
-      setTabs(prev => openTab(prev, tab, preview === true))
-      setActiveTabId(id)
+      setModal({id:itemKey(item), type:item.type, itemId:item.id, title:item.title || 'Untitled'})
       onCategory(item.category_id ?? null)
     }
   }
@@ -147,20 +126,11 @@ export default function useDesk(uid, home, setQuickView, initialView) {
     const key = itemKey(item)
     setItems(prev => prev.filter(i => itemKey(i) !== key))
     setFavorites(prev => prev.filter(k => k !== key))
-    setRecent(prev => prev.filter(k => k !== key))
     delete scroll.current[key]
-    setTabs(prev => {
-      const removed = prev.filter(t => t.type === item.type && (t.data?.id ?? t.itemId) === item.id)
-      if (!removed.length) return prev
-      setActiveTabId(id => removed.some(t => t.id === id) ? home.id : id)
-      return prev.filter(t => !removed.includes(t))
-    })
+    setModal(prev => prev?.type === item.type && (prev.data?.id ?? prev.itemId) === item.id ? null : prev)
     onRefresh()
   }
-  function keep(id) {
-    if (tabs.some(t => t.id === id && t.preview)) setTabs(prev => prev.map(t => t.id === id ? {...t, preview:false} : t))
-  }
-  return {tabs, setTabs, activeTabId, setActiveTabId, activeTab, markdownViewMode, setMarkdownViewMode,
-    error, setError, keep, forget, container, recordScroll,
-    explorer:{universeId:uid, items, active, onOpen, onFavorite, favorites, recent, categoryId, onCategory, createType, onCreate, onRefresh}}
+  return {view, setView, modal, setModal, markdownViewMode, setMarkdownViewMode,
+    error, setError, forget, container, recordScroll,
+    explorer:{universeId:uid, items, active, onOpen, onFavorite, favorites, categoryId, onCategory, createType, onCreate, onRefresh}}
 }

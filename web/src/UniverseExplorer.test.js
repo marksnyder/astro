@@ -17,16 +17,9 @@ const items = [
   { type: 'markdown', id: 1, title: 'Alpha', category_id: 2, updated_at: '2026-01-01' },
   { type: 'document', id: 'd', title: 'Loose' },
 ]
-const props = { items, categories, universeId: 7, favorites: ['markdown:1'], recent: ['script:1'] }
-test('Explorer nests mixed types under collapsible categories with separate loose items', async () => {
-  const html = await render('UniverseExplorer', { ...props, active: items[0] })
-  assert.match(html, /aria-expanded="true".*Parent.*aria-expanded="true".*Child.*Alpha.*aria-current="page".*Zulu.*Uncategorized.*Loose/s)
-  assert.match(html, /Collapse Explorer/)
-})
-
-test('UniverseCanvas resolves favorites and recent by typed key, sorts only dated items newest first', async () => {
+const props = { categories, items, universeId:7, favorites:[] }
+test('Explorer renders root categories, loose items and icons without built-ins', async () => {
   const html = await render('UniverseCanvas', props)
-  assert.match(html, /Favorites.*Remove Alpha from favorites.*Recent.*Zulu.*Modified.*Zulu.*Alpha/is)
-  assert.match(html, /Parent.*Child.*Zulu.*Alpha.*Uncategorized.*Loose/s)
-  assert.match(html, /city-landmark|city-district-landmark/)
+  assert.doesNotMatch(html, /Favorites|Recently|Highlight on canvas|Pin container/)
+  assert.match(html, /Parent.*Child.*Uncategorized.*aria-label="Document".*Loose/s)
 })

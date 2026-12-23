@@ -1,6 +1,6 @@
-const CACHE_NAME = 'astro-v4'
+const CACHE_NAME = 'astro-v5'
 const PRECACHE_URLS = [
-  '/mobile',
+  '/',
   '/logo.png',
   '/logo-128.png',
   '/logo-192.png',
