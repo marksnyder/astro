@@ -12,9 +12,10 @@
   box-shadow:0 8px 22px #0003,inset 0 1px #ffffff12;
 }
 .universe-canvas .city-district:is(:hover,[data-selected=true]) > .city-district-platform {
-  box-shadow:0 0 18px var(--district-soft);
+  border-color:var(--card-color,var(--district-accent));
+  box-shadow:0 0 18px color-mix(in srgb,var(--card-color,var(--district-accent)) 22%,transparent);
 }
-.universe-canvas .city-district > .city-district-platform:not([data-bg-color]) { background:transparent; border:1px solid white; }
+.universe-canvas .city-district > .city-district-platform:not([data-bg-color]) { background:transparent; }
 .universe-canvas [data-bg-color=slate] { --card-color:#c1cede; }
 .universe-canvas [data-bg-color=red] { --card-color:#ff9a99; }
 .universe-canvas [data-bg-color=orange] { --card-color:#ffb576; }
@@ -25,7 +26,8 @@
 .universe-canvas [data-bg-color=purple] { --card-color:#d2adff; }
 .universe-canvas [data-bg-color=pink] { --card-color:#fca6d8; }
 .universe-canvas .city-district-platform[data-bg-color], .universe-canvas .board-rows .board-folder[data-bg-color] {
-  background:color-mix(in srgb,var(--card-color) 22%,transparent); border:1px solid white;
+  background:color-mix(in srgb,var(--card-color) 22%,transparent);
+  border:1px solid color-mix(in srgb,var(--card-color) 45%,transparent);
 }
 .universe-canvas .city-district-landmark h3 { font-size:18px; line-height:1.3; color:color-mix(in srgb,var(--district-accent),white 45%); }
 .universe-canvas .city-district .city-district-header { top:15px; }

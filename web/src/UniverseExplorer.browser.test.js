@@ -236,7 +236,16 @@ test('hidden branches and Show hidden persist per universe without orphan rows',
 test('category emoji and background settings', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
   const platform = card.locator('.city-district-platform')
-  assert.deepEqual(await platform.evaluate(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.backgroundImage,s.borderColor]}),['rgba(0, 0, 0, 0)','none','rgb(255, 255, 255)'])
+  assert.deepEqual(await platform.evaluate(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.backgroundImage]}),['rgba(0, 0, 0, 0)','none'])
+  const borderMatches = (target, variable) => target.evaluate((el, property)=>{
+    const probe = document.createElement('span')
+    probe.style.color = `color-mix(in srgb,var(${property}) 45%,transparent)`
+    el.append(probe)
+    const expected = getComputedStyle(probe).color
+    probe.remove()
+    return getComputedStyle(el).borderColor === expected
+  },variable)
+  assert.ok(await borderMatches(platform,'--district-accent'))
   assert.match(await card.innerText(),/🌲/)
   assert.match(await card.locator('.board-folder').first().innerText(),/🍃/)
   await card.locator('.city-district-landmark').click()
@@ -246,7 +255,14 @@ test('category emoji and background settings', {skip:!chromium}, async t => {
   await pane.getByLabel('Background color: Default').click()
   await pane.getByTitle('Blue',{exact:true}).click()
   assert.equal(await platform.getAttribute('data-bg-color'),'blue')
-  assert.equal(await platform.evaluate(el=>getComputedStyle(el).borderColor),'rgb(255, 255, 255)')
+  const blue = 'rgb(145, 186, 255)'
+  assert.equal(await platform.evaluate(el=>getComputedStyle(el).borderColor),blue)
+  await pane.getByLabel('Close details').click()
+  await page.mouse.move(0,0)
+  assert.ok(await borderMatches(platform,'--card-color'))
+  await card.hover()
+  assert.equal(await platform.evaluate(el=>getComputedStyle(el).borderColor),blue)
+  await card.locator('.city-district-landmark').click()
   for (const [name,emoji] of [['Root','🌲'],['Sub','🍃']]) {
     if (name==='Sub') await pane.getByLabel(name,{exact:true}).click()
     assert.match(await pane.getByRole('heading').innerText(),new RegExp(emoji))
