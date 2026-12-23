@@ -100,6 +100,9 @@ dialog.ue-modal :is(select,input) { padding:9px; background:#09172a; color:#edf5
   color:#d8efff; background:#14273d; border:1px solid #6ba8ce; border-radius:8px; font-size:20px; line-height:1;
 }
 .category-actions { display:flex; gap:4px; opacity:0; z-index:6; }
+.board-heading .category-actions { opacity:1; align-items:center; }
+.board-heading .category-delete { color:#ffbaba; border-color:#ba6161; margin-inline:8px; }
+.board-heading .category-delete:hover { background:#702939; color:white; }
 .city-district-header > .category-actions { position:absolute; right:10px; }
 :is(.city-district,.board-details):hover .category-actions,.category-actions:focus-within { opacity:1; }
 .city-district-header:has(.category-actions) .city-district-landmark { padding-right:102px; }

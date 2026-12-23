@@ -70,12 +70,12 @@ export function Details({board,groups,renderItem,renderCategoryActions}) {
   const widget = root.itemNodes[0]?.item.widget
   return <div className="board-shade" onClick={e=>{if(e.target===e.currentTarget) board.close()}}>
     <section className="board-details" role="dialog" aria-modal="true" aria-label="Container details" style={{'--district-accent':root.color.accent}}>
-    <div className="board-heading"><h2 tabIndex={-1} ref={title}>{card.name}</h2>{renderCategoryActions?.(card)}<button aria-label="Close details" onClick={board.close}>×</button></div>
+    <div className="board-heading"><h2 tabIndex={-1} ref={title}>{card.name}</h2>{renderCategoryActions?.(card, {detail:true})}<button aria-label="Close details" onClick={board.close}>×</button></div>
     {trail.map((ancestor,i)=><button key={ancestor.id} onClick={()=>board.setPath(board.path.slice(0,i+1))}>‹ {ancestor.name}</button>)}
     {!trail.length && <div className="board-settings">
-      <select aria-label="Display mode" value={root.mode} onChange={e=>board.update(root.id,{mode:e.target.value,height:null})}>
-        <option value="compact">Compact</option>{widget ? <option value="widget">Widget</option> : <><option value="preview">Preview</option><option value="expanded">Expanded</option></>}
-      </select>
+      {widget && <select aria-label="Display mode" value={root.mode} onChange={e=>board.update(root.id,{mode:e.target.value,height:null})}>
+        <option value="compact">Compact</option><option value="widget">Widget</option>
+      </select>}
       {palette.map(color=><button key={color} aria-label={`Accent ${color}`} aria-pressed={root.color.accent===color} style={{background:color}} onClick={()=>board.update(root.id,{accent:color})}/>)}
     </div>}
     {!widget && <input type="search" aria-label="Filter container" placeholder={`Filter ${card.name}`} value={filter} onChange={e=>setFilter(e.target.value)}/>}

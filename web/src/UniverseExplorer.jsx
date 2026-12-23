@@ -99,7 +99,8 @@ export function UniverseCanvas(props) {
         positionMap={positions} uncategorizedPos={positions.uncategorized}
         onMoveCategory={async (tag,x,y) => { if (!await save({action:'move',tag,x,y})) setGeneration(n => n+1) }}
         getCategoryBackground={category => custom.get(category.id)?.bg_color}
-        renderCategoryActions={category => {
+        renderCategoryActions={(category, context) => {
+          const detail = context?.detail
           const widget = custom.get(category.id)
           if (category.isUncategorized || props.categories.some(c=>c.id === category.key)) {
             const label = `Add item to ${category.name}`
@@ -114,8 +115,12 @@ export function UniverseCanvas(props) {
                   <path d="M2 5h8l2 3h10v12H2z M12 11v6m-3-3h6" />
                 </svg>
               </button>
-              {empty && <button className="canvas-add" title="Remove empty category" aria-label={`Remove ${category.name}`}
-                onClick={()=>props.onCategoryAction('delete',{id:category.key,name:category.name})}>×</button>}
+              {empty && <button type="button" className={detail ? 'category-delete' : 'canvas-add'} title="Delete empty category" aria-label={detail ? undefined : `Delete ${category.name}`}
+                onClick={()=>props.onCategoryAction('delete',{id:category.key,name:category.name})}>
+                {detail ? 'Delete category' : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+                </svg>}
+              </button>}
             </>}
           </div>
           }

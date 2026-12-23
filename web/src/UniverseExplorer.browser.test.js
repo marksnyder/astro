@@ -37,6 +37,7 @@ async function mount(t, canvas = false, tree = false) {
       const [type, create] = useState(null)
       const category = 2
       if (${canvas}) return <UniverseCanvas universeId={7} items={${tree} ? Array.from({length:18},(_,id)=>({type:'markdown',id,title:'Note '+id,category_id:id===17?2:1})) : []}
+        onCategoryAction={(action,payload)=>events.push([action,payload])}
         categories={${tree} ? [{id:1,name:'Root'},{id:2,name:'Sub',parent_id:1},{id:3,name:'Empty',parent_id:1}] : []} favorites={[]} recent={[]} onRefresh={()=>events.push("refresh")} onOpen={item=>events.push(item.title)} />
       return !type ? <button onClick={()=>create("markdown")}>+ New</button> : <NewItem onTypeChange={create} items={['markdown','script','document','diagram','table','link'].map(type => ({type,id:1,title:type+' title',category_id:2}))}
         categories={[{name:'Parent',id:1},{name:'Child',id:2,parent_id:1}]} universeId={7}
@@ -108,16 +109,15 @@ test('stable hover, click details, filter, drill down and dismiss', {skip:!chrom
   await pane.waitFor({state:'detached'})
 })
 
-test('container modes and resizing leave the overview zoom alone', {skip:!chromium}, async t => {
+test('category details omit display modes and resizing preserves zoom', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
   const world = page.locator('.city-world')
   const transform = await world.evaluate(el=>el.style.transform)
   await card.locator('.city-district-landmark').click()
-  const mode = page.getByLabel('Display mode')
-  await mode.selectOption('compact')
-  assert.equal(await card.locator('.city-tower').count(),0)
-  await mode.selectOption('expanded')
-  assert.equal(await card.locator('.city-tower').count(),17)
+  const details = page.getByRole('dialog',{name:'Container details'})
+  await details.waitFor()
+  assert.equal(await details.getByLabel('Display mode').count(),0)
+  assert.equal(await details.getByText('Delete category').count(),0)
   await page.keyboard.press('Escape')
   const grip = card.getByLabel('Resize Root')
   const box = await card.boundingBox()
@@ -139,7 +139,12 @@ test('Explorer omits canned cards, supports empty branches and shows type icons'
   await card.getByLabel('Empty',{exact:true}).click()
   const dialog = page.getByRole('dialog',{name:'Container details'})
   await dialog.getByLabel('Add subcategory to Empty').waitFor()
-  await dialog.getByLabel('Remove Empty').waitFor()
+  await page.mouse.move(0,0)
+  const remove = dialog.getByRole('button',{name:'Delete category',exact:true})
+  assert.equal(await remove.count(),1)
+  assert.equal(await remove.evaluate(el=>el.checkVisibility({checkOpacity:true})),true)
+  await remove.click()
+  assert.deepEqual(await page.evaluate(()=>window.events),[['delete',{id:3,name:'Empty'}]])
   const box = await dialog.boundingBox()
   assert.equal(box.width,1024)
   assert.equal(box.height,576)
