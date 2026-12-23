@@ -237,7 +237,9 @@ test('category emoji and background settings', {skip:!chromium}, async t => {
   const {page,card} = await readingTree(t)
   const platform = card.locator('.city-district-platform')
   const fill = target => target.evaluate(el=>getComputedStyle(el).backgroundColor)
-  assert.equal(await fill(platform),'rgb(26, 38, 56)')
+  const defaultFill = await fill(platform)
+  assert.equal(defaultFill,'rgba(26, 38, 56, 0.9)')
+  assert.equal(await card.evaluate(el=>getComputedStyle(el).opacity),'1')
   assert.equal(await platform.evaluate(el=>getComputedStyle(el).filter),'none')
   const borderMatches = (target, variable) => target.evaluate((el, property)=>{
     const probe = document.createElement('span')
@@ -259,8 +261,8 @@ test('category emoji and background settings', {skip:!chromium}, async t => {
   assert.equal(await pane.getByRole('group',{name:'Accent color'}).getByRole('button').count(),12)
   await pane.getByTitle('Blue',{exact:true}).click()
   const selectedFill = await fill(platform)
-  assert.notEqual(selectedFill,'rgb(26, 38, 56)')
-  assert.doesNotMatch(selectedFill,/rgba|\//)
+  assert.notEqual(selectedFill,defaultFill)
+  assert.match(selectedFill,/\/ 0\.9\)$/)
   assert.equal(await fill(pane),selectedFill)
   assert.equal(await platform.getAttribute('data-bg-color'),'blue')
   const blue = 'rgb(145, 186, 255)'
