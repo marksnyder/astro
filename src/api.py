@@ -23,6 +23,7 @@ load_dotenv()
 
 from src.backup import create_backup, estimate_backup_size, restore_backup
 from src.canvas import CanvasAction, canvas_state
+from src import column_actions
 from src.dashboard import (
     create_dashboard_markdown_link,
     create_dashboard_widget,
@@ -2990,6 +2991,49 @@ def api_delete_dashboard_widget(tag: str, universe_id: int = 1):
     if not delete_dashboard_widget(universe_id, tag):
         raise HTTPException(status_code=404, detail="Widget not found")
     return {"ok": True, "tag": tag}
+
+
+class DashboardActionClick(BaseModel):
+    universe_id: int
+    column_index: int
+    revision: str
+
+
+@app.get("/api/dashboard/column-actions")
+def api_column_actions(universe_id: int):
+    return column_actions.list_actions(universe_id)
+
+
+@app.put("/api/dashboard/column-actions/{column_index}")
+def api_set_column_action(universe_id: int, column_index: int, req: column_actions.ColumnAction):
+    try:
+        return column_actions.set_action(universe_id, column_index, req)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/dashboard/column-actions/{column_index}")
+def api_clear_column_action(universe_id: int, column_index: int):
+    try:
+        return column_actions.clear_action(universe_id, column_index)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/dashboard/markdown-links/{link_id}/action")
+def api_dashboard_action(link_id: int, req: DashboardActionClick):
+    from src.agent_task_runner import ChannelCooldownError, deliver_agent_message
+
+    message = column_actions.resolve_message(req.universe_id, req.column_index, link_id, req.revision)
+    if not message:
+        raise HTTPException(409, "Entry or action changed. Refresh the dashboard before sending.")
+    try:
+        deliver_agent_message(*message)
+    except ChannelCooldownError as e:
+        raise HTTPException(429, f"Channel cooldown: wait {e.wait_seconds:.0f}s")
+    except Exception:
+        raise HTTPException(502, "Slack delivery failed. Check the channel before retrying.")
+    return {"ok": True}
 
 
 @app.get("/api/dashboard/markdown-links")

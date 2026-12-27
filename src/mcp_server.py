@@ -59,6 +59,7 @@ from src.markdowns import (
 )
 from src.agent_task_runner import ChannelCooldownError, send_agent_task_message_now
 from src import canvas
+from src import column_actions
 from src.dashboard import (
     delete_dashboard_markdown_link as _db_delete_dashboard_markdown_link,
     delete_dashboard_widget as _db_delete_dashboard_widget,
@@ -1156,6 +1157,27 @@ def remove_dashboard_widget(tag: str, universe_id: int | None = None) -> dict | 
     if not _db_delete_dashboard_widget(uid, tag):
         return f"No dashboard widget with tag {tag!r} in universe {uid}"
     return {"ok": True, "tag": tag}
+
+
+@mcp.tool
+def get_dashboard_column_action(universe_id: int, column_index: int) -> dict | None:
+    """Read the optional markdown action for dashboard column 0–3. Never sends."""
+    return column_actions.get_action(universe_id, column_index)
+
+
+@mcp.tool
+def set_dashboard_column_action(universe_id: int, column_index: int, label: str, color: str,
+                                channel: str, slack_user_id: str, prefix: str = "") -> dict:
+    """Replace column 0–3 action. Use #RRGGBB, Slack channel and agent member IDs. Only a dashboard click sends."""
+    action = column_actions.ColumnAction(label=label, color=color, channel=channel,
+                                         slack_user_id=slack_user_id, prefix=prefix)
+    return column_actions.set_action(universe_id, column_index, action)
+
+
+@mcp.tool
+def clear_dashboard_column_action(universe_id: int, column_index: int) -> dict:
+    """Remove the column 0–3 button without sending or changing any entries."""
+    return column_actions.clear_action(universe_id, column_index)
 
 
 @mcp.tool

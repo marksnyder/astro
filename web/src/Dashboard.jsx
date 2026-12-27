@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LinkedMarkdown, PickerInput } from './WorkspaceLinks'
 import { CategoryPicker, EmojiPopover } from './CategoryTree'
 
+import { SlackTarget, useSlackTargets } from './SlackTarget'
+
 const COLUMNS = [0, 1, 2, 3]
 const REFRESH_MS = 30_000
 
@@ -320,6 +322,7 @@ export function WidgetEditorModal({ mode, initial, widgets = [], onSave, onClose
             <div className="dashboard-field">
               <span>Tag</span>
               <code className="dashboard-tag-readonly">{initial.tag}</code>
+              {!canvas && initial.id != null && <span>Widget ID: {initial.id}</span>}
             </div>
           )}
           {canvas ? (
@@ -622,7 +625,7 @@ function DashboardWidgetCard({
     >
       <div className="dashboard-widget-toolbar">
         <span className="dashboard-widget-drag" title="Drag to reorder">⋮⋮</span>
-        <code className="dashboard-widget-tag" title={widget.tag}>{widget.title || widget.tag}</code>
+        <code className="dashboard-widget-tag">{widget.title !== widget.tag ? widget.title : null}</code>
         <span style={{ flex: 1 }} />
         <BgColorPopover
           value={widget.bg_color}
@@ -638,8 +641,87 @@ function DashboardWidgetCard({
   )
 }
 
+function ColumnActionModal({ uid, column, initial, onClose, onSaved }) {
+  const targets = useSlackTargets()
+  const [form, setForm] = useState(initial || { label: '', color: '#3794ff', channel: '', slack_user_id: '', prefix: '' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const update = (field, value) => setForm(prev => ({ ...prev, [field]: value }))
+  const save = async (clear = false) => {
+    setBusy(true)
+    try {
+      const response = await fetch(`/api/dashboard/column-actions/${column}?universe_id=${uid}`, {
+        method: clear ? 'DELETE' : 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: clear ? undefined : JSON.stringify(form),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Check action settings.')
+      onSaved(clear ? null : result)
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="dashboard-modal-overlay">
+      <div className="dashboard-modal" role="dialog" aria-label="Column action">
+        <div className="dashboard-modal-header"><h3>Column {column + 1} · Action</h3></div>
+        <form className="dashboard-modal-body" onSubmit={e => { e.preventDefault(); save() }}>
+          <label className="dashboard-field">Button label
+            <input required maxLength={40} value={form.label} onChange={e => update('label', e.target.value)} />
+          </label>
+          <div className="dashboard-field">Button color
+            <BgColorSwatches value={DASHBOARD_BG_COLORS.find(c => c.swatch === form.color)?.id}
+              onChange={id => update('color', getBgColorMeta(id).swatch)} />
+          </div>
+          <SlackTarget {...targets} userLabel="Target agent" form={form} setForm={setForm} />
+          <label className="dashboard-field">Message prefix / instructions
+            <textarea rows={3} value={form.prefix} onChange={e => update('prefix', e.target.value)} />
+          </label>
+          <small>Only clicking the button on a markdown link sends its saved content and Astro IDs to Slack.</small>
+          {error && <p role="alert" className="dashboard-error">{error}</p>}
+          <div className="dashboard-modal-actions">
+            {initial && <button type="button" className="dashboard-btn secondary" disabled={busy} onClick={() => save(true)}>Clear action</button>}
+            <button type="button" className="dashboard-btn secondary" disabled={busy} onClick={onClose}>Cancel</button>
+            <button className="dashboard-btn primary" disabled={busy || !form.channel || !form.slack_user_id}>Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+function ActionButton({ action, link }) {
+  const [sending, setSending] = useState(false)
+  const send = async () => {
+    setSending(true)
+    try {
+      const response = await fetch(`/api/dashboard/markdown-links/${link.id}/action`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ universe_id: action.universe_id, column_index: action.column_index, revision: action.revision }),
+      })
+      if (!response.ok) throw new Error((await response.json()).detail)
+      window.alert('Sent to Slack.')
+    } catch (err) {
+      window.alert(err.message || 'Check Slack before retrying.')
+    } finally {
+      setSending(false)
+    }
+  }
+  const [r, g, b] = action.color.slice(1).match(/../g).map(hex => parseInt(hex, 16))
+  return (
+    <button type="button" className="dashboard-btn" disabled={sending} onClick={send}
+      title={`${action.label} → ${action.channel} · ${action.slack_user_id}`}
+      style={{ background: action.color, color: r * 299 + g * 587 + b * 114 > 145000 ? '#111' : '#fff', maxWidth: '40%', overflowWrap: 'anywhere' }}>
+      {sending ? 'Sending…' : action.label}
+    </button>
+  )
+}
+
 function DashboardMarkdownLinkCard({
   link,
+  action,
   dropEdge,
   isDragging,
   onOpen,
@@ -692,6 +774,7 @@ function DashboardMarkdownLinkCard({
         <span className="dashboard-markdown-link-label">Markdown</span>
         <span className="dashboard-markdown-link-title">{link.title || 'Untitled'}</span>
       </button>
+      {action && <ActionButton action={action} link={link} />}
       <BgColorPopover
         value={link.bg_color}
         onChange={(color) => onColorChange(link, color)}
@@ -710,6 +793,8 @@ function DashboardMarkdownLinkCard({
 
 export default function Dashboard({ universeId, categories = [], variant = 'desktop', onOpenMarkdown }) {
   const [widgets, setWidgets] = useState([])
+  const [actions, setActions] = useState({})
+  const [actionEditor, setActionEditor] = useState(null)
   const [markdownLinks, setMarkdownLinks] = useState([])
   const [loading, setLoading] = useState(true)
   const [editor, setEditor] = useState(null) // { mode: 'create', columnIndex } | { mode: 'edit', widget }
@@ -726,10 +811,12 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
 
   const fetchBoard = useCallback(async () => {
     if (!universeId) return { widgets: [], markdownLinks: [] }
-    const [wRes, lRes] = await Promise.all([
+    const [wRes, lRes, aRes] = await Promise.all([
       fetch(`/api/dashboard/widgets?universe_id=${uid}`),
       fetch(`/api/dashboard/markdown-links?universe_id=${uid}`),
+      fetch(`/api/dashboard/column-actions?universe_id=${uid}`).catch(() => null),
     ])
+    setActions(aRes?.ok ? await aRes.json() : {})
     const widgetsData = wRes.ok ? await wRes.json() : []
     const linksData = lRes.ok ? await lRes.json() : []
     return {
@@ -1006,6 +1093,13 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
           {COLUMNS.map((columnIndex) => (
             <div key={columnIndex} className="dashboard-column-wrap">
               <div className="dashboard-column-header">
+                <button type="button" className="dashboard-col-action-btn dashboard-col-action-btn--markdown"
+                  aria-label={`Configure action for Column ${columnIndex + 1}`} data-tooltip="Configure column action"
+                  onClick={() => setActionEditor({ column: columnIndex, uid })}>
+                  <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 2 4 11h5l-1 7 8-10h-5z" />
+                  </svg>
+                </button>
                 <button
                   type="button"
                   className="dashboard-col-action-btn dashboard-col-action-btn--widget"
@@ -1070,6 +1164,7 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
                     <DashboardMarkdownLinkCard
                       key={itemKey(item)}
                       link={item}
+                      action={actions[columnIndex]?.universe_id === uid ? actions[columnIndex] : null}
                       isDragging={draggingKey === itemKey(item)}
                       dropEdge={dropTarget?.key === itemKey(item) ? dropTarget.edge : null}
                       onOpen={handleOpenLink}
@@ -1092,6 +1187,13 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
         </>
       )}
 
+      {actionEditor?.uid === uid && (
+        <ColumnActionModal uid={uid} column={actionEditor.column} initial={actions[actionEditor.column]}
+          onClose={() => setActionEditor(null)} onSaved={value => {
+            setActions(prev => ({ ...prev, [actionEditor.column]: value }))
+            setActionEditor(null)
+          }} />
+      )}
       {editor && (
         <WidgetEditorModal
           mode={editor.mode}

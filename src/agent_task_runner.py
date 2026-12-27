@@ -201,8 +201,6 @@ class AgentTaskRunner:
 
 def run_agent_task(task_id: int) -> None:
     """Load task + markdown, build message, send via configured delivery provider, record run."""
-    from src.slack_client import send_messages
-
     task = get_agent_task(task_id)
     if not task:
         raise ValueError("Task not found")
@@ -214,14 +212,20 @@ def run_agent_task(task_id: int) -> None:
     if not (task.slack_user_id or "").strip():
         raise ValueError("Task has no Slack user to mention")
     text = build_agent_task_message(md.id or 0, md.title, md.body)
+    deliver_agent_message(task.channel, task.slack_user_id, text)
+    mark_agent_task_run(task_id)
+
+
+def deliver_agent_message(channel: str, slack_user_id: str, text: str) -> None:
+    from src.slack_client import send_messages
+
     parts = _lines_for_delivery(text)
     runner = AgentTaskRunner.get()
-    rem = runner._channel_cooldown_remaining(task.channel)
+    rem = runner._channel_cooldown_remaining(channel)
     if rem > 0:
-        raise ChannelCooldownError(task.channel, rem)
-    send_messages(task.channel, parts, mention_user_id=task.slack_user_id)
-    runner._record_channel_send(task.channel)
-    mark_agent_task_run(task_id)
+        raise ChannelCooldownError(channel, rem)
+    send_messages(channel, parts, mention_user_id=slack_user_id)
+    runner._record_channel_send(channel)
 
 
 def send_agent_task_message_now(task_id: int) -> None:
