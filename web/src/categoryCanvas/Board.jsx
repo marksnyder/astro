@@ -35,7 +35,7 @@ function Rows({card,board,renderItem,matchIds,detail=false,filter=''}) {
   const query = filter.trim().toLowerCase()
   const folders = card.children.filter(c=>c.name.toLowerCase().includes(query))
   const nodes = card.itemNodes.filter(n=>!query || (n.item.item?.title || n.item.hint || '').toLowerCase().includes(query))
-  const preview = !detail && card.mode === 'preview' && !matchIds
+
   return <>
     {folders.map(child=><button key={child.id} aria-label={child.name} className="board-folder" data-bg-color={child.background}
       title={child.itemNodes.slice(0,3).map(n=>n.item.item?.title).join(' · ') || child.name}
@@ -43,7 +43,7 @@ function Rows({card,board,renderItem,matchIds,detail=false,filter=''}) {
         if (!detail) board.open(card,e.currentTarget.closest('.city-district'))
         board.setPath([...(detail ? board.path : [card.id]),child.id])
       }}>{child.emoji} {child.name}{child.hidden && ' (hidden)'}<span>›</span></button>)}
-    {nodes.slice(0,preview ? Math.max(0,3-folders.length) : undefined).map(node=>renderItem({node,category:card,color:card.color,highlighted:matchIds?.has(node.id),dimmed:matchIds && !matchIds.has(node.id)}))}
+    {nodes.map(node=>renderItem({node,category:card,color:card.color,highlighted:matchIds?.has(node.id),dimmed:matchIds && !matchIds.has(node.id)}))}
     {!folders.length && !nodes.length && <p>No matching items</p>}
   </>
 }

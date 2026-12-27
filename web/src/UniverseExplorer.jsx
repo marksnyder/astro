@@ -13,7 +13,7 @@ const keyOf = item => item && `${item.type}:${item.id}`
 const labels = { markdown: 'Markdown', document: 'Document', link: 'Link', diagram: 'Diagram', table: 'Table', script: 'Script' }
 const types = Object.keys(labels)
 
-function ItemMenu({item, onPin, onDelete, canvas = false}) {
+function ItemMenu({item, onPin, onDelete, onEditLink, canvas = false}) {
   const menu = useRef(null)
   const trigger = useRef(null)
   const [open, setOpen] = useState(false)
@@ -40,6 +40,7 @@ function ItemMenu({item, onPin, onDelete, canvas = false}) {
       aria-expanded={open} title="Item actions" onClick={show}>•••</button>
     {open && <div className="item-menu" ref={menu} popover="auto" onToggle={e => setOpen(e.newState === 'open')}
       onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+      {item.type === 'link' && <button onClick={() => run(() => onEditLink(item))}>Edit Link</button>}
       <button onClick={() => run(() => onPin(item))}>{item.pinned ? 'Unpin from header' : 'Pin to header'}</button>
       <button className="item-delete" onClick={() => run(() => onDelete(item))}>Delete {item.type}</button>
     </div>}
@@ -109,7 +110,7 @@ function Explorer(props) {
 
   return <div className="universe-canvas">
     {draft && <NewItem {...props} categories={categories} categoryId={draft.categoryId} createType={draft.type}
-      onTypeChange={type=>setDraft({...draft,type})} onCreate={()=>setDraft(null)} />}
+      editLink={draft.link} onTypeChange={type=>setDraft({...draft,type})} onCreate={()=>setDraft(null)} />}
     <div className="canvas-tools">
       <button aria-label="Add root category" onClick={()=>props.onCategoryAction('add',{parentId:null})}>+ Category</button>
       <button onClick={()=>setDraft({type:'markdown',categoryId:null})}>+ Item</button>
@@ -193,13 +194,15 @@ function Explorer(props) {
 
           return <CanvasItemRow key={node.id} {...style} node={{...node,item}} title={item.title}
             icon={<ItemIcon type={item.type}/>} onOpen={props.onOpen}
-            actions={<ItemMenu {...props} item={item} canvas />} />
+            actions={<ItemMenu {...props} item={item} canvas
+              onEditLink={link=>setDraft({type:'link',categoryId:link.category_id,link})} />} />
         }} />
     </div>
   </div>
 }
 
-export function NewItem({ createType: type, onTypeChange, categories, categoryId, universeId, onCreate, onOpen, onRefresh }) {
+export function NewItem({ createType: type, editLink, onTypeChange, categories, categoryId, universeId, onCreate, onOpen, onRefresh }) {
+  const heading = editLink ? 'Edit Link' : `New ${labels[type]}`
   const dialog = useRef(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -217,7 +220,7 @@ export function NewItem({ createType: type, onTypeChange, categories, categoryId
     setError('')
     let item
     try {
-      item = await createItem(type, universeId, new FormData(event.currentTarget))
+      item = await createItem(type, universeId, new FormData(event.currentTarget), editLink?.id)
       if (!dialog.current) return
       setSaved(true)
       await onRefresh()
@@ -227,7 +230,7 @@ export function NewItem({ createType: type, onTypeChange, categories, categoryId
         return
       }
       onCreate(null)
-      onOpen(item, false)
+      if (!editLink) onOpen(item, false)
     } catch (err) {
       setError(item ? `${item.warning || 'Item saved.'} Refresh failed: ${err.message}` : err.message)
     } finally {
@@ -235,17 +238,17 @@ export function NewItem({ createType: type, onTypeChange, categories, categoryId
     }
   }
 
-  return <dialog className="ue-modal" ref={dialog} aria-label={`New ${labels[type]}`}
+  return <dialog className="ue-modal" ref={dialog} aria-label={heading}
     onCancel={event => { event.preventDefault(); if (!busy) onCreate(null) }}>
     <form onSubmit={submit}>
-      <h3>New {labels[type]}</h3>
-      {onTypeChange && <label>Item type<select value={type} disabled={busy || saved}
+      <h3>{heading}</h3>
+      {!editLink && onTypeChange && <label>Item type<select value={type} disabled={busy || saved}
         onChange={e=>{ setError(''); onTypeChange(e.target.value) }}>
         {types.map(value=><option key={value} value={value}>{labels[value]}</option>)}
       </select></label>}
       {type === 'document' ? <label key="file">File<input type="file" name="file" required /></label>
-        : <label key="title">Title<input name="title" pattern=".*\S.*" required /></label>}
-      {type === 'link' && <label>URL<input name="url" type="url" pattern="https?://.+" placeholder="https://" required /></label>}
+        : <label key="title">Title<input name="title" defaultValue={editLink?.title} pattern=".*\S.*" required /></label>}
+      {type === 'link' && <label>URL<input name="url" defaultValue={editLink?.url} type="url" pattern="https?://.+" placeholder="https://" required /></label>}
       <label>Category<select name="category" defaultValue={categoryId ?? ''}>
         <option value="">Uncategorized</option>
         {categories.map(c => <option key={c.id} value={c.id}>{formatCategoryHierarchyLabel(categories, c.id)}</option>)}
@@ -253,7 +256,7 @@ export function NewItem({ createType: type, onTypeChange, categories, categoryId
       {error && <p role="alert">{error}</p>}
       <footer>
         <button disabled={busy} type="button" onClick={() => onCreate(null)}>{saved ? 'Close' : 'Cancel'}</button>
-        {!saved && <button disabled={busy}>{busy ? 'Creating…' : 'Create'}</button>}
+        {!saved && <button disabled={busy}>{editLink ? (busy ? 'Saving…' : 'Save') : (busy ? 'Creating…' : 'Create')}</button>}
       </footer>
     </form>
   </dialog>

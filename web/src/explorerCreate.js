@@ -12,7 +12,7 @@ async function request(url, body, method = 'POST') {
   return response.json()
 }
 
-export async function createItem(type, universeId, form) {
+export async function createItem(type, universeId, form, linkId = null) {
   const category_id = Number(form.get('category')) || null
   const scope = `?universe_id=${encodeURIComponent(universeId)}`
   if (type === 'document') {
@@ -31,7 +31,10 @@ export async function createItem(type, universeId, form) {
   }
   const data = { title: form.get('title').trim(), category_id }
   if (type === 'markdown') data.body = ''
-  if (type === 'link') data.url = form.get('url').trim()
+  if (type === 'link') {
+    data.url = form.get('url').trim()
+    if (linkId != null) return request(`/api/links/${linkId}`, data, 'PUT')
+  }
   // The API supplies the initial script, diagram scene and table schema.
   const result = await request(`/api/${type}s${scope}`, data)
   return { ...data, ...result, type }
