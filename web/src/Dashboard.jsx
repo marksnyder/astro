@@ -641,23 +641,28 @@ function DashboardWidgetCard({
   )
 }
 
-function ColumnActionModal({ uid, column, initial, onClose, onSaved }) {
+function ColumnActionModal({ uid, column, initial = [], onClose, onSaved }) {
   const targets = useSlackTargets()
-  const [form, setForm] = useState(initial || { label: '', color: '#3794ff', channel: '', slack_user_id: '', prefix: '' })
+  const blank = { label: '', color: '#3794ff', channel: '', slack_user_id: '', prefix: '', sort_order: initial.length }
+  const [form, setForm] = useState(initial[0] || blank)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const update = (field, value) => setForm(prev => ({ ...prev, [field]: value }))
   const save = async (clear = false) => {
     setBusy(true)
     try {
-      const response = await fetch(`/api/dashboard/column-actions/${column}?universe_id=${uid}`, {
+      const params = new URLSearchParams({ universe_id: uid })
+      if (form.action_id) params.set('action_id', form.action_id)
+      else params.set('append', 'true')
+      if (!clear) params.set('position', form.sort_order)
+      const response = await fetch(`/api/dashboard/column-actions/${column}?${params}`, {
         method: clear ? 'DELETE' : 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: clear ? undefined : JSON.stringify(form),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Check action settings.')
-      onSaved(clear ? null : result)
+      onSaved()
     } catch (err) {
       setError(err.message)
       setBusy(false)
@@ -666,8 +671,27 @@ function ColumnActionModal({ uid, column, initial, onClose, onSaved }) {
   return (
     <div className="dashboard-modal-overlay">
       <div className="dashboard-modal" role="dialog" aria-label="Column action">
-        <div className="dashboard-modal-header"><h3>Column {column + 1} · Action</h3></div>
+        <div className="dashboard-modal-header"><h3>Column {column + 1} · Actions</h3></div>
         <form className="dashboard-modal-body" onSubmit={e => { e.preventDefault(); save() }}>
+          {initial.length > 0 && <div style={{ display: 'flex', gap: 8 }}>
+            <label className="dashboard-field" style={{ flex: 1, minWidth: 0 }}>Select action
+              <select className="prompt-form-input" disabled={busy} value={form.action_id ?? ''}
+                onChange={e => {
+                  setForm(initial.find(a => a.action_id === Number(e.target.value)) || blank)
+                  setError('')
+                }}>
+                {initial.map((a, i) => <option key={a.action_id} value={a.action_id}>{i + 1}. {a.label}</option>)}
+                <option value="">+ Add action</option>
+              </select>
+            </label>
+            <label className="dashboard-field">Position
+              <select className="prompt-form-input" disabled={busy} value={form.sort_order}
+                onChange={e => update('sort_order', Number(e.target.value))}>
+                {Array.from({ length: initial.length + (form.action_id ? 0 : 1) }, (_, i) =>
+                  <option key={i} value={i}>{i + 1}</option>)}
+              </select>
+            </label>
+          </div>}
           <label className="dashboard-field">Button label
             <input required maxLength={40} value={form.label} onChange={e => update('label', e.target.value)} />
           </label>
@@ -682,7 +706,7 @@ function ColumnActionModal({ uid, column, initial, onClose, onSaved }) {
           <small>Only clicking the button on a markdown link sends its saved content and Astro IDs to Slack.</small>
           {error && <p role="alert" className="dashboard-error">{error}</p>}
           <div className="dashboard-modal-actions">
-            {initial && <button type="button" className="dashboard-btn secondary" disabled={busy} onClick={() => save(true)}>Clear action</button>}
+            {form.action_id && <button type="button" className="dashboard-btn secondary" disabled={busy} onClick={() => save(true)}>Remove action</button>}
             <button type="button" className="dashboard-btn secondary" disabled={busy} onClick={onClose}>Cancel</button>
             <button className="dashboard-btn primary" disabled={busy || !form.channel || !form.slack_user_id}>Save</button>
           </div>
@@ -699,7 +723,7 @@ function ActionButton({ action, link }) {
     try {
       const response = await fetch(`/api/dashboard/markdown-links/${link.id}/action`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ universe_id: action.universe_id, column_index: action.column_index, revision: action.revision }),
+        body: JSON.stringify({ universe_id: action.universe_id, column_index: action.column_index, action_id: action.action_id, revision: action.revision }),
       })
       if (!response.ok) throw new Error((await response.json()).detail)
       window.alert('Sent to Slack.')
@@ -713,7 +737,7 @@ function ActionButton({ action, link }) {
   return (
     <button type="button" className="dashboard-btn" disabled={sending} onClick={send}
       title={`${action.label} → ${action.channel} · ${action.slack_user_id}`}
-      style={{ background: action.color, color: r * 299 + g * 587 + b * 114 > 145000 ? '#111' : '#fff', maxWidth: '40%', overflowWrap: 'anywhere' }}>
+      style={{ background: action.color, color: r * 299 + g * 587 + b * 114 > 145000 ? '#111' : '#fff', maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
       {sending ? 'Sending…' : action.label}
     </button>
   )
@@ -721,7 +745,7 @@ function ActionButton({ action, link }) {
 
 function DashboardMarkdownLinkCard({
   link,
-  action,
+  actions,
   dropEdge,
   isDragging,
   onOpen,
@@ -774,7 +798,9 @@ function DashboardMarkdownLinkCard({
         <span className="dashboard-markdown-link-label">Markdown</span>
         <span className="dashboard-markdown-link-title">{link.title || 'Untitled'}</span>
       </button>
-      {action && <ActionButton action={action} link={link} />}
+      {actions.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxWidth: '45%', minWidth: 0 }}>
+        {actions.map(action => <ActionButton key={action.action_id} action={action} link={link} />)}
+      </div>}
       <BgColorPopover
         value={link.bg_color}
         onChange={(color) => onColorChange(link, color)}
@@ -814,7 +840,7 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
     const [wRes, lRes, aRes] = await Promise.all([
       fetch(`/api/dashboard/widgets?universe_id=${uid}`),
       fetch(`/api/dashboard/markdown-links?universe_id=${uid}`),
-      fetch(`/api/dashboard/column-actions?universe_id=${uid}`).catch(() => null),
+      fetch(`/api/dashboard/column-actions?universe_id=${uid}&multiple=true`).catch(() => null),
     ])
     setActions(aRes?.ok ? await aRes.json() : {})
     const widgetsData = wRes.ok ? await wRes.json() : []
@@ -1164,7 +1190,7 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
                     <DashboardMarkdownLinkCard
                       key={itemKey(item)}
                       link={item}
-                      action={actions[columnIndex]?.universe_id === uid ? actions[columnIndex] : null}
+                      actions={actions[columnIndex]?.[0]?.universe_id === uid ? actions[columnIndex] : []}
                       isDragging={draggingKey === itemKey(item)}
                       dropEdge={dropTarget?.key === itemKey(item) ? dropTarget.edge : null}
                       onOpen={handleOpenLink}
@@ -1189,9 +1215,9 @@ export default function Dashboard({ universeId, categories = [], variant = 'desk
 
       {actionEditor?.uid === uid && (
         <ColumnActionModal uid={uid} column={actionEditor.column} initial={actions[actionEditor.column]}
-          onClose={() => setActionEditor(null)} onSaved={value => {
-            setActions(prev => ({ ...prev, [actionEditor.column]: value }))
+          onClose={() => setActionEditor(null)} onSaved={() => {
             setActionEditor(null)
+            refreshBoard()
           }} />
       )}
       {editor && (

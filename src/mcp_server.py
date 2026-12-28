@@ -1160,24 +1160,33 @@ def remove_dashboard_widget(tag: str, universe_id: int | None = None) -> dict | 
 
 
 @mcp.tool
-def get_dashboard_column_action(universe_id: int, column_index: int) -> dict | None:
-    """Read the optional markdown action for dashboard column 0–3. Never sends."""
-    return column_actions.get_action(universe_id, column_index)
+def list_dashboard_column_actions(universe_id: int, column_index: int) -> list[dict]:
+    """List buttons in display order for column 0–3, including stable action IDs."""
+    return column_actions.for_column(universe_id, column_index)
+
+
+@mcp.tool
+def get_dashboard_column_action(universe_id: int, column_index: int, action_id: int | None = None) -> dict | None:
+    """Read one action by ID, or the first button if omitted. Never sends."""
+    rows = column_actions.for_column(universe_id, column_index)
+    return next((a for a in rows if action_id is None or a['action_id'] == action_id), None)
 
 
 @mcp.tool
 def set_dashboard_column_action(universe_id: int, column_index: int, label: str, color: str,
-                                channel: str, slack_user_id: str, prefix: str = "") -> dict:
-    """Replace column 0–3 action. Use #RRGGBB, Slack channel and agent member IDs. Only a dashboard click sends."""
+                                channel: str, slack_user_id: str, prefix: str = "", action_id: int | None = None,
+                                append: bool = False, position: int | None = None) -> dict:
+    """Add with append=true or edit by action_id; position is zero-based. Without either selector,
+    create or replace a sole button. Use #RRGGBB and Slack channel/member IDs. Never sends."""
     action = column_actions.ColumnAction(label=label, color=color, channel=channel,
                                          slack_user_id=slack_user_id, prefix=prefix)
-    return column_actions.set_action(universe_id, column_index, action)
+    return column_actions.set_action(universe_id, column_index, action, action_id, append, position)
 
 
 @mcp.tool
-def clear_dashboard_column_action(universe_id: int, column_index: int) -> dict:
-    """Remove the column 0–3 button without sending or changing any entries."""
-    return column_actions.clear_action(universe_id, column_index)
+def clear_dashboard_column_action(universe_id: int, column_index: int, action_id: int | None = None) -> dict:
+    """Remove one button. ID required for multiple buttons. Never sends or moves entries."""
+    return column_actions.clear_action(universe_id, column_index, action_id)
 
 
 @mcp.tool

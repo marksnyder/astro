@@ -2997,25 +2997,28 @@ class DashboardActionClick(BaseModel):
     universe_id: int
     column_index: int
     revision: str
+    action_id: int | None = None
 
 
 @app.get("/api/dashboard/column-actions")
-def api_column_actions(universe_id: int):
-    return column_actions.list_actions(universe_id)
+def api_column_actions(universe_id: int, multiple: bool = False):
+    groups = column_actions.list_actions(universe_id)
+    return groups if multiple else {col: rows[0] for col, rows in groups.items()}
 
 
 @app.put("/api/dashboard/column-actions/{column_index}")
-def api_set_column_action(universe_id: int, column_index: int, req: column_actions.ColumnAction):
+def api_set_column_action(universe_id: int, column_index: int, req: column_actions.ColumnAction,
+                          action_id: int | None = None, append: bool = False, position: int | None = None):
     try:
-        return column_actions.set_action(universe_id, column_index, req)
+        return column_actions.set_action(universe_id, column_index, req, action_id, append, position)
     except ValueError as e:
         raise HTTPException(400, str(e))
 
 
 @app.delete("/api/dashboard/column-actions/{column_index}")
-def api_clear_column_action(universe_id: int, column_index: int):
+def api_clear_column_action(universe_id: int, column_index: int, action_id: int | None = None):
     try:
-        return column_actions.clear_action(universe_id, column_index)
+        return column_actions.clear_action(universe_id, column_index, action_id)
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -3024,7 +3027,7 @@ def api_clear_column_action(universe_id: int, column_index: int):
 def api_dashboard_action(link_id: int, req: DashboardActionClick):
     from src.agent_task_runner import ChannelCooldownError, deliver_agent_message
 
-    message = column_actions.resolve_message(req.universe_id, req.column_index, link_id, req.revision)
+    message = column_actions.resolve_message(req.universe_id, req.column_index, link_id, req.revision, req.action_id)
     if not message:
         raise HTTPException(409, "Entry or action changed. Refresh the dashboard before sending.")
     try:
