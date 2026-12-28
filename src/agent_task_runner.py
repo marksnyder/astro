@@ -1,12 +1,16 @@
 """Background runner for Agent Tasks: sends markdown instructions to Slack."""
 
+import hashlib
+import json
 import threading
+from contextlib import closing
 import time
 from datetime import datetime, timezone
 
 from croniter import croniter
 
 from src.markdowns import (
+    _get_conn,
     get_agent_task,
     get_markdown,
     get_setting,
@@ -164,7 +168,7 @@ class AgentTaskRunner:
                 if self._stopping:
                     return
                 try:
-                    run_agent_task(t.id)
+                    run_agent_task(t.id, scheduled_revision=t.updated_at)
                 except ChannelCooldownError as e:
                     print(f"[Agent Tasks] Cooldown {t.channel}: {e.wait_seconds:.0f}s")
                 except Exception as e:
@@ -192,18 +196,20 @@ class AgentTaskRunner:
                 if self._stopping:
                     return
                 try:
-                    run_agent_task(t.id)
+                    run_agent_task(t.id, scheduled_revision=t.updated_at)
                 except ChannelCooldownError as e:
                     print(f"[Agent Tasks] Cooldown {t.channel}: {e.wait_seconds:.0f}s")
                 except Exception as e:
                     print(f"[Agent Tasks] Failed task {t.id}: {e}")
 
 
-def run_agent_task(task_id: int) -> None:
+def run_agent_task(task_id: int, *, scheduled_revision: str | None = None) -> None:
     """Load task + markdown, build message, send via configured delivery provider, record run."""
     task = get_agent_task(task_id)
     if not task:
         raise ValueError("Task not found")
+    if scheduled_revision is not None and task.updated_at != scheduled_revision:
+        return  # A manual run or edit superseded this tick while it waited for cooldown.
     if not task.enabled:
         raise ValueError("Task is disabled")
     md = get_markdown(task.markdown_id)
@@ -211,8 +217,60 @@ def run_agent_task(task_id: int) -> None:
         raise ValueError("Markdown not found")
     if not (task.slack_user_id or "").strip():
         raise ValueError("Task has no Slack user to mention")
-    text = build_agent_task_message(md.id or 0, md.title, md.body)
-    deliver_agent_message(task.channel, task.slack_user_id, text)
+    from src.slack_client import SlackRejected, _headers, normalize_channel_id, post_task_part, task_posts
+
+    channel = normalize_channel_id(task.channel)
+    parts = task_posts(task.title, task.slack_user_id, md.body)
+    runner = AgentTaskRunner.get()
+    rem = runner._channel_cooldown_remaining(channel)
+    if rem > 0:
+        raise ChannelCooldownError(channel, rem)
+    _headers()  # Missing credentials are a local failure, not an uncertain post.
+    destination = json.dumps([channel, task.slack_user_id, task.markdown_id, task.title])
+    digest = hashlib.sha256(md.body.encode()).hexdigest()
+    with closing(_get_conn()) as conn:
+        # Claim before network I/O. Do not hold a database transaction across Slack.
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = conn.execute("SELECT updated_at FROM agent_tasks WHERE id=?", (task_id,)).fetchone()
+            if not current or current[0] != task.updated_at:
+                raise RuntimeError("Task changed during dispatch")
+            pending = conn.execute("SELECT * FROM agent_dispatch WHERE task_id=?", (task_id,)).fetchone()
+            parent, start = None, 0
+            if pending:
+                parent, start = pending["parent_ts"], pending["next_part"]
+                if not pending["retryable"]:
+                    raise RuntimeError(f"Slack parent {parent or 'unconfirmed'}: delivery in progress or unknown; "
+                                       "check Slack before recovery")
+                if pending["destination"] != destination or (start > 1 and pending["body_hash"] != digest):
+                    raise RuntimeError(f"Task changed after partial delivery to {parent}; reconcile before retry")
+            conn.execute("""INSERT OR REPLACE INTO agent_dispatch
+                            (task_id, destination, body_hash, parent_ts, next_part) VALUES (?,?,?,?,?)""",
+                         (task_id, destination, digest, parent, start))
+
+        for index in range(start, len(parts)):
+            stage = f"thread {parent}, reply {index}" if parent else "parent"
+            try:
+                ts = post_task_part(channel, parts[index], parent)
+            except Exception as exc:
+                refused = isinstance(exc, SlackRejected) and str(exc) not in (
+                    "internal_error", "fatal_error", "request_timeout", "unknown_error")
+                outcome = "rejected" if refused else "outcome unknown; check Slack before recovery"
+                error = f"Slack {stage} {outcome}: {exc}"
+                with conn:
+                    if refused and not parent:
+                        conn.execute("DELETE FROM agent_dispatch WHERE task_id=?", (task_id,))
+                    else:
+                        runner._record_channel_send(channel)
+                        conn.execute("UPDATE agent_dispatch SET retryable=?, error=? WHERE task_id=?",
+                                     (refused, error, task_id))
+                raise RuntimeError(error) from exc
+            runner._record_channel_send(channel)
+            parent = parent or ts
+            with conn:
+                conn.execute("UPDATE agent_dispatch SET parent_ts=?, next_part=? WHERE task_id=?",
+                             (parent, index + 1, task_id))
+    # Clear the claim atomically with last_run_at, never before it.
     mark_agent_task_run(task_id)
 
 

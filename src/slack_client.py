@@ -6,6 +6,7 @@ import os
 import re
 import time
 import uuid
+from html import escape
 from typing import Any
 
 import requests
@@ -42,6 +43,10 @@ def _headers() -> dict[str, str]:
     }
 
 
+class SlackRejected(RuntimeError):
+    """Slack explicitly refused the post; unlike a timeout, safe to retry."""
+
+
 def _api(method: str, *, json: dict | None = None, params: dict | None = None) -> dict:
     r = requests.post(
         f"{SLACK_API}/{method}",
@@ -67,9 +72,9 @@ def _api(method: str, *, json: dict | None = None, params: dict | None = None) -
             r.raise_for_status()
             data = r.json()
             if not data.get("ok"):
-                raise RuntimeError(data.get("error") or "Slack API error")
+                raise SlackRejected(data.get("error") or "Slack API error")
             return data
-        raise RuntimeError(err)
+        raise SlackRejected(err)
     return data
 
 
@@ -181,6 +186,77 @@ def list_users() -> list[dict[str, str]]:
             break
     out.sort(key=lambda x: x["name"].lower())
     return out
+
+
+def task_posts(title: str, user: str, body: str) -> list[dict]:
+    mention = format_user_mention(user)
+    if not body.strip() or not title.strip():
+        raise ValueError("Agent task title and instructions must not be empty")
+    parent = {"text": escape("Initiating " + title.strip(), quote=False), "mrkdwn": False}
+    if len(parent["text"].encode("utf-16-le")) > 80000 or len(mention) > 100:
+        raise ValueError("Slack title or target exceeds message limits")
+
+    # Plain-text sections keep literal Slack tokens inert even inside nested fences.
+    # Count the escaped notification fallback separately from Block Kit limits.
+    sections = []
+    start = 0
+    while start < len(body):
+        end = min(start + 1500, len(body))  # <= 3000 UTF-16 units
+        if end < len(body):
+            newline = body.rfind("\n", start + 750, end)
+            if newline >= 0:
+                end = newline + 1
+            else:
+                token = body.rfind("<", start + 750, end)
+                if token >= 0 and ">" not in body[token:end]:
+                    end = token
+        sections.append(body[start:end])
+        start = end
+
+    groups: list[list[str]] = [[]]
+    size = 0
+    for section in sections:
+        length = len(escape(section, quote=False).encode("utf-16-le")) // 2
+        if size + length > 39500 or len(groups[-1]) == 48:
+            groups.append([])
+            size = 0
+        groups[-1].append(section)
+        size += length
+    if len(groups) > 20:
+        raise ValueError("Agent instructions exceed 20 Slack replies; shorten before sending")
+
+    posts = [parent]
+    for i, group in enumerate(groups, 1):
+        header = mention if i == len(groups) else ""
+        if len(groups) > 1:
+            header += f" Part {i}/{len(groups)}" + (" — use all parts in this thread" if header else "")
+        blocks = [{"type": "section", "text": {"type": "plain_text", "text": s, "emoji": False}}
+                  for s in group]
+        if header:
+            blocks.insert(0, {"type": "section", "text": {"type": "mrkdwn", "text": header, "verbatim": True}})
+        posts.append({"text": header + "\n" + escape("".join(group), quote=False), "blocks": blocks})
+    return posts
+
+
+def post_task_part(channel: str, part: dict, parent: str | None) -> str:
+    payload = dict(part, channel=channel, link_names=False, parse="none",
+                   unfurl_links=False, unfurl_media=False)
+    if parent:
+        payload["thread_ts"] = parent
+    try:
+        data = _api("chat.postMessage", json=payload)
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 429:
+            raise SlackRejected("ratelimited") from exc
+        raise
+    if "message_truncated" in (data.get("response_metadata") or {}).get("warnings", []):
+        raise RuntimeError("Slack reported message_truncated")
+    if data.get("channel", channel) != channel or (parent and (data.get("message") or {}).get("thread_ts", parent) != parent):
+        raise RuntimeError("Slack returned an unexpected channel or thread")
+    ts = data.get("ts")
+    if not isinstance(ts, str) or not re.fullmatch(r"[0-9]+\.[0-9]+", ts):
+        raise RuntimeError("Invalid Slack timestamp")
+    return ts
 
 
 def _chunk_text(text: str, max_len: int = MAX_MESSAGE_LEN) -> list[str]:

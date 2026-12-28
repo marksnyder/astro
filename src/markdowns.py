@@ -1904,6 +1904,7 @@ def mark_agent_task_run(task_id: int) -> None:
     if not row:
         conn.close()
         return
+    conn.execute("DELETE FROM agent_dispatch WHERE task_id = ?", (task_id,))
     mode = row["schedule_mode"]
     if mode == "once":
         conn.execute(
