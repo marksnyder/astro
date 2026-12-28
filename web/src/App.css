@@ -6191,6 +6191,13 @@
   width: 100%;
 }
 
+.markdown-inline-editor .markdown-inline-body .category-select,
+.markdown-inline-body .category-select option {
+  color-scheme: dark;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
 .markdown-inline-body .md-editor-wrapper {
   flex: 1;
   min-height: 200px;
