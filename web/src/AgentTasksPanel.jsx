@@ -13,12 +13,16 @@ const emptyForm = () => ({
   markdown_universe_id: '',
   selected_md_title: '',
   channel: '',
-  slack_user_id: '',
+  slack_user_ids: [],
   schedule_mode: 'manual',
   cron_expr: '',
   run_at_local: '',
   enabled: true,
 })
+
+function targetIds(task) {
+  return task.slack_user_ids ?? (task.slack_user_id ? [task.slack_user_id] : [])
+}
 
 /** Body for PUT /api/agent-tasks/:id (full replace; matches desktop save rules). */
 function buildAgentTaskPutBody(t, enabled) {
@@ -27,7 +31,7 @@ function buildAgentTaskPutBody(t, enabled) {
     title: (t.title || '').trim() || 'Untitled task',
     markdown_id: Number(t.markdown_id),
     channel: t.channel || '',
-    slack_user_id: t.slack_user_id || '',
+    slack_user_ids: targetIds(t),
     universe_id: Number(t.universe_id),
     schedule_mode: mode,
     cron_expr: mode === 'cron' ? (t.cron_expr || '').trim() : '',
@@ -169,7 +173,7 @@ export default function AgentTasksPanel({ universeId, mobileReadOnly = false }) 
       markdown_universe_id: String(t.universe_id ?? ''),
       selected_md_title: t.markdown_title || '',
       channel: t.channel || '',
-      slack_user_id: t.slack_user_id || '',
+      slack_user_ids: targetIds(t),
       schedule_mode: t.schedule_mode || 'manual',
       cron_expr: t.cron_expr || '',
       run_at_local: isoToWallTimeInTz(t.run_at, scheduleTimezone),
@@ -216,7 +220,7 @@ export default function AgentTasksPanel({ universeId, mobileReadOnly = false }) 
       setFormError('Select a Slack channel.')
       return
     }
-    if (!form.slack_user_id?.trim()) {
+    if (!form.slack_user_ids.length) {
       setFormError('Select a Slack user to mention.')
       return
     }
@@ -224,7 +228,7 @@ export default function AgentTasksPanel({ universeId, mobileReadOnly = false }) 
       title: (form.title || '').trim() || 'Untitled task',
       markdown_id: mid,
       channel: form.channel || '',
-      slack_user_id: form.slack_user_id || '',
+      slack_user_ids: form.slack_user_ids,
       universe_id: taskUniverseId,
       schedule_mode: form.schedule_mode,
       cron_expr: form.schedule_mode === 'cron' ? (form.cron_expr || '').trim() : '',
@@ -406,7 +410,7 @@ export default function AgentTasksPanel({ universeId, mobileReadOnly = false }) 
                     </div>
                     <div>
                       <dt>Mention</dt>
-                      <dd>{userLabel(t.slack_user_id)}</dd>
+                      <dd>{targetIds(t).map(userLabel).join(', ')}</dd>
                     </div>
                     <div>
                       <dt>Schedule</dt>
@@ -467,7 +471,7 @@ export default function AgentTasksPanel({ universeId, mobileReadOnly = false }) 
                     {t.markdown_title || `#${t.markdown_id}`}
                   </td>
                   <td><code className="agent-tasks-channel">{channelLabel(t.channel)}</code></td>
-                  <td>{userLabel(t.slack_user_id)}</td>
+                  <td>{targetIds(t).map(userLabel).join(', ')}</td>
                   <td className="agent-tasks-col-sched" title={t.schedule_mode === 'cron' ? (t.cron_expr || '') : undefined}>
                     {scheduleSummary(t, scheduleTimezone)}
                   </td>
@@ -573,7 +577,7 @@ export default function AgentTasksPanel({ universeId, mobileReadOnly = false }) 
                   ))}
                 </div>
               </div>
-              <SlackTarget form={form} setForm={setForm} slackChannels={slackChannels} slackUsers={slackUsers} />
+              <SlackTarget multiple form={form} setForm={setForm} slackChannels={slackChannels} slackUsers={slackUsers} />
               <label className="agent-task-label">
                 Schedule
                 <select

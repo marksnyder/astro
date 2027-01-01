@@ -1071,7 +1071,8 @@ class AgentTaskRequest(BaseModel):
     title: str
     markdown_id: int
     channel: str
-    slack_user_id: str
+    slack_user_id: str = ""
+    slack_user_ids: list[str] | None = None
     universe_id: int = 1
     schedule_mode: str = "manual"  # manual | cron | once
     cron_expr: str = ""
@@ -1093,13 +1094,11 @@ def _normalize_channel(ch: str) -> str:
     return normalize_channel_id(ch)
 
 
-def _normalize_slack_user(user_id: str) -> str:
-    from src.slack_client import normalize_user_id
+def _task_targets(req: AgentTaskRequest) -> list[str]:
+    from src.slack_client import task_targets
 
-    if not (user_id or "").strip():
-        raise HTTPException(status_code=400, detail="slack_user_id is required")
     try:
-        return normalize_user_id(user_id)
+        return task_targets(req.slack_user_id, req.slack_user_ids)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -1127,14 +1126,13 @@ def api_create_agent_task(req: AgentTaskRequest):
         ch = _normalize_channel(req.channel)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    uid = _normalize_slack_user(req.slack_user_id)
     t = create_agent_task(
         title=req.title,
         markdown_id=req.markdown_id,
         channel=ch,
         universe_id=req.universe_id,
         schedule_mode=req.schedule_mode,
-        slack_user_id=uid,
+        slack_user_ids=_task_targets(req),
         cron_expr=(req.cron_expr or "").strip() or None,
         run_at=(req.run_at or "").strip() or None,
         enabled=req.enabled,
@@ -1156,7 +1154,6 @@ def api_update_agent_task(task_id: int, req: AgentTaskRequest):
         ch = _normalize_channel(req.channel)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    uid = _normalize_slack_user(req.slack_user_id)
     t = update_agent_task(
         task_id,
         title=req.title,
@@ -1164,7 +1161,7 @@ def api_update_agent_task(task_id: int, req: AgentTaskRequest):
         channel=ch,
         universe_id=req.universe_id,
         schedule_mode=req.schedule_mode,
-        slack_user_id=uid,
+        slack_user_ids=_task_targets(req),
         cron_expr=(req.cron_expr or "").strip() or None,
         run_at=(req.run_at or "").strip() or None,
         enabled=req.enabled,

@@ -220,13 +220,13 @@ def run_agent_task(task_id: int, *, scheduled_revision: str | None = None) -> No
     from src.slack_client import SlackRejected, _headers, normalize_channel_id, post_task_part, task_posts
 
     channel = normalize_channel_id(task.channel)
-    parts = task_posts(task.title, task.slack_user_id, md.body)
+    parts = task_posts(task.title, task.slack_user_ids, md.body)
     runner = AgentTaskRunner.get()
     rem = runner._channel_cooldown_remaining(channel)
     if rem > 0:
         raise ChannelCooldownError(channel, rem)
     _headers()  # Missing credentials are a local failure, not an uncertain post.
-    destination = json.dumps([channel, task.slack_user_id, task.markdown_id, task.title])
+    destination = json.dumps([channel, ",".join(task.slack_user_ids), task.markdown_id, task.title])
     digest = hashlib.sha256(md.body.encode()).hexdigest()
     with closing(_get_conn()) as conn:
         # Claim before network I/O. Do not hold a database transaction across Slack.

@@ -188,12 +188,22 @@ def list_users() -> list[dict[str, str]]:
     return out
 
 
-def task_posts(title: str, user: str, body: str) -> list[dict]:
-    mention = format_user_mention(user)
+def task_targets(user: str, users: list[str] | None = None) -> list[str]:
+    ids = list(dict.fromkeys(normalize_user_id(u) for u in (users if users is not None else [user])))
+    if not ids:
+        raise ValueError("Select at least one Slack target")
+    if len(" ".join(map(format_user_mention, ids))) > 450:
+        raise ValueError("Slack task mentions exceed message limits")
+    return ids
+
+
+def task_posts(title: str, user: str | list[str], body: str) -> list[dict]:
+    ids = task_targets(user) if isinstance(user, str) else task_targets("", user)
+    mention = " ".join(map(format_user_mention, ids))
     if not body.strip() or not title.strip():
         raise ValueError("Agent task title and instructions must not be empty")
     parent = {"text": escape("Initiating " + title.strip(), quote=False), "mrkdwn": False}
-    if len(parent["text"].encode("utf-16-le")) > 80000 or len(mention) > 100:
+    if len(parent["text"].encode("utf-16-le")) > 80000:
         raise ValueError("Slack title or target exceeds message limits")
 
     # Plain-text sections keep literal Slack tokens inert even inside nested fences.

@@ -27,6 +27,24 @@ class ThreadTest(unittest.TestCase):
     def payloads(self):
         return [call.kwargs['json'] for call in self.post.call_args_list]
 
+    def test_multiple_targets_one_reply(self):
+        ids = ['U12345678', 'W87654321', 'U12345679', 'U12345680', 'U12345681']
+        self.assertEqual(db.get_agent_task(self.task.id).slack_user_ids, ids[:1])
+        db.update_agent_task(self.task.id, self.task.title, self.md.id, self.task.channel,
+                             1, 'once', run_at=self.task.run_at, slack_user_ids=ids + [' u12345678 '])
+        saved = db.get_agent_task(self.task.id)
+        self.assertEqual(saved.slack_user_ids, ids)
+        self.assertEqual(saved.slack_user_id, ids[0])
+        self.assertEqual(saved.run_at, self.task.run_at)
+        db.update_markdown(self.md.id, 'Private note', '<@U99999999>')
+        runner.run_agent_task(saved.id)
+        parent, reply = self.payloads()
+        self.assertEqual(parent['text'], 'Initiating Zoo check')
+        self.assertEqual(reply['thread_ts'], '1700000000.000007')
+        header = ' '.join(f'<@{uid}>' for uid in ids)
+        self.assertEqual(reply['blocks'][0]['text']['text'], header)
+        self.assertEqual(reply['text'], header + '\n&lt;@U99999999&gt;')
+
     def test_manual(self):
         body = 'New\n\n``` <@U87654321> <!here> <!channel> <!everyone> @channel & <@U12345678>'
         db.update_markdown(self.md.id, 'Private note', body)

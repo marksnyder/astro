@@ -1713,6 +1713,7 @@ class AgentTask:
     markdown_id: int
     channel: str
     slack_user_id: str
+    slack_user_ids: list[str]
     universe_id: int
     schedule_mode: str  # manual | cron | once
     cron_expr: str | None
@@ -1725,13 +1726,15 @@ class AgentTask:
 
 def _row_to_agent_task(row: sqlite3.Row) -> AgentTask:
     keys = row.keys()
-    slack_user_id = row["slack_user_id"] if "slack_user_id" in keys else ""
+    # IDs are alphanumeric; comma separation keeps existing single-ID rows unchanged.
+    targets = row["slack_user_id"].split(",") if "slack_user_id" in keys and row["slack_user_id"] else []
     return AgentTask(
         id=row["id"],
         title=row["title"],
         markdown_id=row["markdown_id"],
         channel=row["channel"],
-        slack_user_id=slack_user_id or "",
+        slack_user_id=targets[0] if targets else "",
+        slack_user_ids=targets,
         universe_id=row["universe_id"],
         schedule_mode=row["schedule_mode"],
         cron_expr=row["cron_expr"],
@@ -1816,7 +1819,11 @@ def create_agent_task(
     cron_expr: str | None = None,
     run_at: str | None = None,
     enabled: bool = True,
+    slack_user_ids: list[str] | None = None,
 ) -> AgentTask:
+    from src.slack_client import task_targets
+
+    targets = task_targets(slack_user_id, slack_user_ids)
     now = _now()
     conn = _get_conn()
     cur = conn.execute(
@@ -1830,7 +1837,7 @@ def create_agent_task(
             title.strip(),
             markdown_id,
             channel.strip(),
-            slack_user_id.strip(),
+            ",".join(targets),
             universe_id,
             schedule_mode,
             (cron_expr or "").strip() or None,
@@ -1857,7 +1864,11 @@ def update_agent_task(
     cron_expr: str | None = None,
     run_at: str | None = None,
     enabled: bool = True,
+    slack_user_ids: list[str] | None = None,
 ) -> AgentTask | None:
+    from src.slack_client import task_targets
+
+    targets = task_targets(slack_user_id, slack_user_ids)
     now = _now()
     conn = _get_conn()
     cur = conn.execute(
@@ -1871,7 +1882,7 @@ def update_agent_task(
             title.strip(),
             markdown_id,
             channel.strip(),
-            slack_user_id.strip(),
+            ",".join(targets),
             universe_id,
             schedule_mode,
             (cron_expr or "").strip() or None,

@@ -139,14 +139,6 @@ def _normalize_agent_task_channel(ch: str) -> str:
     return normalize_channel_id(ch)
 
 
-def _normalize_agent_task_user(user_id: str) -> str:
-    from src.slack_client import normalize_user_id
-
-    if not (user_id or "").strip():
-        raise ValueError("slack_user_id is required")
-    return normalize_user_id(user_id)
-
-
 def _agent_task_markdown_error(markdown_id: int, universe_id: int) -> str | None:
     m = get_markdown(markdown_id)
     if not m:
@@ -690,15 +682,16 @@ def write_agent_task(
     title: str,
     markdown_id: int,
     channel: str,
-    slack_user_id: str,
+    slack_user_id: str = "",
     universe_id: int | None = None,
     schedule_mode: str = "manual",
     cron_expr: str = "",
     run_at: str | None = None,
     enabled: bool = True,
+    slack_user_ids: list[str] | None = None,
 ) -> dict | str:
     """Create an agent task. The task delivers instructions from the given
-    markdown to a Slack channel (channel ID) and mentions slack_user_id. schedule_mode: manual (only when run with
+    markdown to a Slack channel (channel ID) and mentions slack_user_ids (or legacy slack_user_id). schedule_mode: manual (only when run with
     run_agent_task_now), cron (cron_expr required, five fields, UTC), or once
     (run_at ISO time required). The markdown must belong to universe_id."""
     uid = universe_id if universe_id is not None else _default_universe()
@@ -718,7 +711,8 @@ def write_agent_task(
     except ValueError as e:
         return str(e)
     try:
-        suid = _normalize_agent_task_user(slack_user_id)
+        from src.slack_client import task_targets
+        targets = task_targets(slack_user_id, slack_user_ids)
     except ValueError as e:
         return str(e)
     t = _db_create_agent_task(
@@ -727,10 +721,10 @@ def write_agent_task(
         ch,
         uid,
         schedule_mode,
-        suid,
-        cron_val,
-        run_at_val,
-        enabled,
+        slack_user_ids=targets,
+        cron_expr=cron_val,
+        run_at=run_at_val,
+        enabled=enabled,
     )
     md = get_markdown(t.markdown_id)
     return agent_task_to_dict(t, md.title if md else None)
@@ -742,12 +736,13 @@ def update_agent_task(
     title: str,
     markdown_id: int,
     channel: str,
-    slack_user_id: str,
+    slack_user_id: str = "",
     universe_id: int | None = None,
     schedule_mode: str = "manual",
     cron_expr: str = "",
     run_at: str | None = None,
     enabled: bool = True,
+    slack_user_ids: list[str] | None = None,
 ) -> dict | str:
     """Replace an existing agent task. Same rules as write_agent_task."""
     uid = universe_id if universe_id is not None else _default_universe()
@@ -767,7 +762,8 @@ def update_agent_task(
     except ValueError as e:
         return str(e)
     try:
-        suid = _normalize_agent_task_user(slack_user_id)
+        from src.slack_client import task_targets
+        targets = task_targets(slack_user_id, slack_user_ids)
     except ValueError as e:
         return str(e)
     t = _db_update_agent_task(
@@ -777,10 +773,10 @@ def update_agent_task(
         ch,
         uid,
         schedule_mode,
-        suid,
-        cron_val,
-        run_at_val,
-        enabled,
+        slack_user_ids=targets,
+        cron_expr=cron_val,
+        run_at=run_at_val,
+        enabled=enabled,
     )
     if t is None:
         return "Task not found"
